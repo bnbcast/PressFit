@@ -6,6 +6,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // The site is served from https://bnbcast.github.io/PressFit/ on GitHub Pages.
+    // Set the base path so built JS, CSS, and other assets resolve under /PressFit/.
+    base: '/PressFit/',
     plugins: [
       react(),
       tailwindcss(),
