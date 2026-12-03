@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { FilePenLine, Files, FileUp, Loader2, Wrench, X } from 'lucide-react';
 import { BatchQueueView } from './components/BatchQueueView';
 import { CompareInspector } from './components/CompareInspector';
 import { ControlRail } from './components/ControlRail';
 import { DropEmptyState } from './components/DropEmptyState';
 import { GuideView } from './components/GuideView';
+import {
+  PdfEditorStudioView,
+  type ExternalEditorOpenRequest,
+} from './components/PdfEditorStudioView';
+import { PdfToolsHubView } from './components/PdfToolsHubView';
 import { PresetsView } from './components/PresetsView';
 import { ProductView } from './components/ProductView';
 import { TopBar } from './components/TopBar';
@@ -12,6 +17,7 @@ import type {
   ActiveNavSection,
   CompressionSettings,
   PdfQueueItem,
+  PdfToolId,
   PortalPreset,
 } from './types/pdf';
 import { clampProgressPercent } from './utils/compressionProgress';
@@ -57,6 +63,7 @@ export default function App() {
     }
     return 'product';
   });
+  const [activeTool, setActiveTool] = useState<PdfToolId>('merge');
   const [settings, setSettings] = useState<CompressionSettings>(DEFAULT_SETTINGS);
   const [queue, setQueue] = useState<PdfQueueItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -65,8 +72,12 @@ export default function App() {
     null
   );
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
+  const [pendingEditorRequest, setPendingEditorRequest] =
+    useState<ExternalEditorOpenRequest | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const singleFileInputRef = useRef<HTMLInputElement | null>(null);
+  const bulkFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeItem = queue.find((item) => item.id === activeId) ?? queue[0] ?? null;
   const compressingItem = queue.find((item) => item.status === 'compressing') ?? null;
@@ -92,8 +103,12 @@ export default function App() {
     };
   }, [compressingItem]);
 
-  const openFilePicker = useCallback(() => {
-    fileInputRef.current?.click();
+  const openSingleFilePicker = useCallback(() => {
+    singleFileInputRef.current?.click();
+  }, []);
+
+  const openBulkFilePicker = useCallback(() => {
+    bulkFileInputRef.current?.click();
   }, []);
 
   const ingestPdfBuffer = useCallback(
@@ -121,12 +136,18 @@ export default function App() {
   );
 
   const handleFilesSelected = useCallback(
-    async (incoming: FileList | File[]) => {
+    async (
+      incoming: FileList | File[],
+      options?: { stayOnCurrentSection?: boolean }
+    ) => {
       const files = Array.from(incoming);
       if (files.length === 0) return;
 
+      const stayHere = Boolean(options?.stayOnCurrentSection);
       setIsLoadingFiles(true);
-      setActiveSection('workspace');
+      if (!stayHere) {
+        setActiveSection((prev) => (prev === 'queue' ? 'queue' : 'workspace'));
+      }
       setLoadProgress({ message: `Reading ${files[0].name}…`, ratio: 0.08 });
       setUploadNotice(null);
 
@@ -161,7 +182,9 @@ export default function App() {
       if (added.length > 0) {
         setQueue((prev) => [...prev, ...added]);
         setActiveId(added[0].id);
-        setActiveSection('workspace');
+        if (!stayHere) {
+          setActiveSection((prev) => (prev === 'queue' ? 'queue' : 'workspace'));
+        }
       }
 
       if (rejected.length > 0) {
@@ -172,6 +195,26 @@ export default function App() {
       setLoadProgress(null);
     },
     [ingestPdfBuffer]
+  );
+
+  const handleAddSessionFiles = useCallback(
+    (incoming: FileList | File[]) => {
+      void handleFilesSelected(incoming, { stayOnCurrentSection: true });
+    },
+    [handleFilesSelected]
+  );
+
+  const handleOpenInEditor = useCallback(
+    (item: PdfQueueItem, mode: 'pdf-canvas' | 'docs' = 'pdf-canvas') => {
+      setPendingEditorRequest({
+        filename: item.name,
+        bytes: item.originalBytes,
+        mode,
+        nonce: Date.now(),
+      });
+      setActiveSection('editor');
+    },
+    []
   );
 
   const compressItemById = useCallback(
@@ -333,6 +376,43 @@ export default function App() {
     setActiveSection('workspace');
   }, []);
 
+  const handleLaunchWithSettings = useCallback((next: CompressionSettings) => {
+    setSettings(next);
+    setActiveSection('workspace');
+  }, []);
+
+  const handleOpenTool = useCallback((tool: PdfToolId) => {
+    setActiveTool(tool);
+    setActiveSection('tools');
+  }, []);
+
+  const handleSendPdfToCompressor = useCallback(
+    async (filename: string, bytes: Uint8Array) => {
+      setIsLoadingFiles(true);
+      setUploadNotice(null);
+      setLoadProgress({ message: `Loading ${filename} into Compressor…`, ratio: 0.15 });
+      setActiveSection('workspace');
+      try {
+        const item = await ingestPdfBuffer(filename, bytes, (msg, ratio) => {
+          setLoadProgress({ message: `${filename} · ${msg}`, ratio });
+        });
+        setQueue((prev) => [...prev, item]);
+        setActiveId(item.id);
+        setHandoffNotice(
+          `Loaded "${filename}" (${formatBytes(bytes.byteLength)}, ${item.pageCount} ${
+            item.pageCount === 1 ? 'page' : 'pages'
+          }) from PDF Tools — select your KB target and click Compress.`
+        );
+      } catch {
+        setUploadNotice(`Could not load "${filename}" into the Compressor.`);
+      } finally {
+        setIsLoadingFiles(false);
+        setLoadProgress(null);
+      }
+    },
+    [ingestPdfBuffer]
+  );
+
   const handleInspectFromQueue = useCallback((id: string) => {
     setActiveId(id);
     setActiveSection('workspace');
@@ -343,14 +423,27 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F8FA] text-[#111827]">
-      {/* Hidden global file input */}
+      {/* Hidden global file inputs (Single PDF + Bulk Multiple PDFs) */}
       <input
-        ref={fileInputRef}
+        ref={singleFileInputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        className="sr-only"
+        aria-label="Upload a single PDF file"
+        onChange={(e) => {
+          if (e.target.files) {
+            void handleFilesSelected(e.target.files);
+          }
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={bulkFileInputRef}
         type="file"
         accept="application/pdf,.pdf"
         multiple
         className="sr-only"
-        aria-label="Upload scanned PDF files"
+        aria-label="Bulk upload multiple PDF files"
         onChange={(e) => {
           if (e.target.files) {
             void handleFilesSelected(e.target.files);
@@ -363,7 +456,7 @@ export default function App() {
         activeSection={activeSection}
         onSelectSection={setActiveSection}
         queueCount={queue.length}
-        onAddPdfClick={openFilePicker}
+        onAddPdfClick={openBulkFilePicker}
       />
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
@@ -415,12 +508,54 @@ export default function App() {
           </div>
         )}
 
+        {handoffNotice && activeSection === 'workspace' && (
+          <div
+            role="status"
+            data-testid="compressor-handoff-banner"
+            className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3 text-xs font-medium text-[#1E3A8A]"
+          >
+            <span>{handoffNotice}</span>
+            <button
+              type="button"
+              onClick={() => setHandoffNotice(null)}
+              aria-label="Dismiss handoff notice"
+              className="rounded p-1 hover:bg-blue-100"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {activeSection === 'product' && (
           <ProductView
             onOpenWorkspace={() => setActiveSection('workspace')}
+            onOpenEditor={() => setActiveSection('editor')}
             onOpenPresets={() => setActiveSection('presets')}
             onOpenGuide={() => setActiveSection('guide')}
             onApplyPreset={handleApplyPreset}
+            onLaunchWithSettings={handleLaunchWithSettings}
+            onOpenTool={handleOpenTool}
+          />
+        )}
+
+        {activeSection === 'editor' && (
+          <PdfEditorStudioView
+            sessionQueue={queue}
+            externalOpenRequest={pendingEditorRequest}
+            onSendPdfToCompressor={handleSendPdfToCompressor}
+          />
+        )}
+
+        {activeSection === 'tools' && (
+          <PdfToolsHubView
+            activeTool={activeTool}
+            onSelectTool={setActiveTool}
+            sessionQueue={queue}
+            onAddSessionFiles={handleAddSessionFiles}
+            isLoadingSessionFiles={isLoadingFiles}
+            onSendPdfToCompressor={handleSendPdfToCompressor}
+            onOpenCompressor={() => setActiveSection('workspace')}
+            onOpenEditor={() => setActiveSection('editor')}
           />
         )}
 
@@ -437,43 +572,90 @@ export default function App() {
             />
 
             <div className="min-w-0 space-y-4">
-              {/* Compact file selector strip when multiple files are loaded */}
-              {queue.length > 1 && (
-                <div
-                  role="tablist"
-                  aria-label="Loaded PDF files"
-                  className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-[#E4E7EC] bg-white p-1.5"
-                >
-                  {queue.map((item) => {
-                    const selected = activeItem?.id === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={selected}
-                        onClick={() => setActiveId(item.id)}
-                        className={`flex min-h-[34px] max-w-[240px] items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
-                          selected
-                            ? 'bg-[#111827] text-white'
-                            : 'text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]'
-                        }`}
-                      >
-                        <span className="truncate">{item.name}</span>
-                        <span
-                          className={`font-mono text-[11px] tabular-nums ${
-                            selected ? 'text-gray-300' : 'text-[#6B7280]'
+              {/* Compact file selector strip + Single/Bulk Add + Cross-Tool shortcuts when files are loaded */}
+              {queue.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E7EC] bg-white p-1.5">
+                  <div
+                    role="tablist"
+                    aria-label="Loaded PDF files"
+                    className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
+                  >
+                    {queue.map((item) => {
+                      const selected = activeItem?.id === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={selected}
+                          onClick={() => setActiveId(item.id)}
+                          className={`flex min-h-[34px] max-w-[240px] items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                            selected
+                              ? 'bg-[#111827] text-white'
+                              : 'text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]'
                           }`}
                         >
-                          {item.status === 'compressing'
-                            ? `${Math.max(4, clampProgressPercent(item.progressRatio))}%`
-                            : item.result
-                            ? formatBytes(item.result.byteLength)
-                            : formatBytes(item.originalSize)}
-                        </span>
+                          <span className="truncate">{item.name}</span>
+                          <span
+                            className={`font-mono text-[11px] tabular-nums ${
+                              selected ? 'text-gray-300' : 'text-[#6B7280]'
+                            }`}
+                          >
+                            {item.status === 'compressing'
+                              ? `${Math.max(4, clampProgressPercent(item.progressRatio))}%`
+                              : item.result
+                              ? formatBytes(item.result.byteLength)
+                              : formatBytes(item.originalSize)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={openSingleFilePicker}
+                      disabled={isCompressingAny}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-45 whitespace-nowrap shrink-0"
+                    >
+                      <FileUp className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
+                      <span>+ Single</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openBulkFilePicker}
+                      disabled={isCompressingAny}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-45 whitespace-nowrap shrink-0"
+                    >
+                      <Files className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
+                      <span>+ Bulk</span>
+                    </button>
+                    {activeItem && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenInEditor(activeItem, 'pdf-canvas')}
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] whitespace-nowrap shrink-0"
+                      >
+                        <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Edit PDF</span>
                       </button>
-                    );
-                  })}
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection('tools')}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
+                    >
+                      <Wrench className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
+                      <span>Tools</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection('queue')}
+                      className="inline-flex min-h-[32px] items-center rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
+                    >
+                      Batch Queue ({queue.length})
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -494,7 +676,10 @@ export default function App() {
                   onFilesSelected={handleFilesSelected}
                   isLoadingFiles={isLoadingFiles}
                   loadProgress={loadProgress}
-                  onBrowseClick={openFilePicker}
+                  onSingleUploadClick={openSingleFilePicker}
+                  onBulkUploadClick={openBulkFilePicker}
+                  onOpenTool={handleOpenTool}
+                  onOpenEditor={() => setActiveSection('editor')}
                 />
               )}
             </div>
@@ -509,12 +694,16 @@ export default function App() {
             canCompressAll={targetValidation.valid && !isCompressingAny && queue.length > 0}
             isCompressingAny={isCompressingAny}
             onInspectItem={handleInspectFromQueue}
+            onOpenInEditor={(item) => handleOpenInEditor(item, 'pdf-canvas')}
+            onOpenTool={handleOpenTool}
             onCompressAll={handleCompressAll}
             onDownloadItem={handleDownloadItem}
             onDownloadAll={handleDownloadAll}
             onRemoveItem={handleRemoveItem}
             onClearAll={handleClearAll}
-            onAddPdfClick={openFilePicker}
+            onSingleUploadClick={openSingleFilePicker}
+            onBulkUploadClick={openBulkFilePicker}
+            onFilesSelected={handleFilesSelected}
           />
         )}
 
@@ -550,7 +739,28 @@ export default function App() {
               onClick={() => setActiveSection('workspace')}
               className="hover:text-[#111827]"
             >
-              Workspace
+              Compress
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('editor')}
+              className="hover:text-[#111827]"
+            >
+              PDF Editor
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('tools')}
+              className="hover:text-[#111827]"
+            >
+              PDF Tools
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('queue')}
+              className="hover:text-[#111827]"
+            >
+              Batch Queue
             </button>
             <button
               type="button"

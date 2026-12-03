@@ -10,10 +10,10 @@ interface TopBarProps {
 
 const NAV_ITEMS: Array<{ id: ActiveNavSection; label: string }> = [
   { id: 'product', label: 'Product' },
-  { id: 'workspace', label: 'Workspace' },
-  { id: 'queue', label: 'Batch Queue' },
+  { id: 'workspace', label: 'Compress' },
+  { id: 'editor', label: 'PDF Editor' },
+  { id: 'tools', label: 'PDF Tools' },
   { id: 'presets', label: 'Presets' },
-  { id: 'guide', label: 'How It Fits' },
 ];
 
 export function TopBar({
@@ -43,9 +43,11 @@ export function TopBar({
           className="flex items-center gap-4 overflow-x-auto sm:gap-7 md:overflow-visible"
         >
           {NAV_ITEMS.map((item) => {
-            const isActive = activeSection === item.id;
+            const isActive =
+              activeSection === item.id ||
+              (item.id === 'workspace' && activeSection === 'queue');
             const label =
-              item.id === 'queue' && queueCount > 0
+              item.id === 'workspace' && queueCount > 0
                 ? `${item.label} (${queueCount})`
                 : item.label;
             return (

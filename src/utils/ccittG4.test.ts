@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 import {
+  applyPngOptimalPredictor,
   applyUnsharpMask,
   binarizeDocumentAdaptive,
+  classifyPageContent,
+  cleanScanPaperForJpeg,
   encodeCcittGroup4,
   pack1BitDeviceGray,
   pack2BitDeviceGray,
   quantizeIndexed16Color,
+  reversePngPredictor,
 } from './ccittG4';
 
 test('encodeCcittGroup4 compresses a dense 150 DPI simulated text page dramatically smaller than raw & Flate', () => {
@@ -254,6 +258,59 @@ test('binarizeDocumentAdaptive keeps #F1F5F9 shaded table headers clean white wh
   assert.equal(bits[24 * W + 30], 1);
 });
 
+test('binarizeDocumentAdaptive keeps medium-gray (#D1D5DB) shaded headers white while preserving dark header text and open glyph counters', () => {
+  const W = 72;
+  const H = 48;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+
+  // Medium-gray shaded table header fill (#D1D5DB -> RGB 209, 213, 219, lum ~212)
+  for (let y = 6; y <= 20; y++) {
+    for (let x = 6; x <= 64; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 209;
+      rgba[p + 1] = 213;
+      rgba[p + 2] = 219;
+    }
+  }
+
+  // Dark header text stroke inside the shaded header (x = 18..20, y = 10..16)
+  for (let y = 10; y <= 16; y++) {
+    for (let x = 18; x <= 20; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 24;
+      rgba[p + 1] = 24;
+      rgba[p + 2] = 27;
+    }
+  }
+
+  // Small anti-aliased lowercase 'o' ring on white paper centered at (36, 34) with 1px dark ring & 1px hollow white/light-gray counter
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const isRing = Math.abs(dx) === 2 || Math.abs(dy) === 2;
+      const isHalo = Math.abs(dx) === 1 && Math.abs(dy) === 1;
+      const val = isRing ? 30 : isHalo ? 198 : 225;
+      const p = ((34 + dy) * W + (36 + dx)) * 4;
+      rgba[p] = val;
+      rgba[p + 1] = val;
+      rgba[p + 2] = val;
+    }
+  }
+
+  const bits = binarizeDocumentAdaptive(rgba, W, H);
+
+  // Shaded header background away from text must remain clean white (0) — never blackened!
+  assert.equal(bits[13 * W + 45], 0, 'Medium-gray shaded header fill must remain white');
+  assert.equal(bits[13 * W + 10], 0, 'Left side of shaded header fill must remain white');
+
+  // Dark text inside the shaded header must remain crisp black (1)
+  assert.equal(bits[13 * W + 19], 1, 'Dark text inside shaded header must remain black');
+
+  // Small letter 'o' ring must stay solid while its interior counter remains open (0)
+  assert.equal(bits[32 * W + 36], 1, 'Top stroke of letter o must be black');
+  assert.equal(bits[36 * W + 36], 1, 'Bottom stroke of letter o must be black');
+  assert.equal(bits[34 * W + 36], 0, 'Interior counter of letter o must stay open (white)');
+});
+
 test('pack2BitDeviceGray maps 4 luminance bands accurately into 2-bit packed bytes', () => {
   const rgba = new Uint8ClampedArray([
     10, 10, 10, 255, // level 0 (00)
@@ -312,3 +369,183 @@ test('applyUnsharpMask enhances edge contrast while staying within [0, 255]', ()
   // Center should get slightly darker (sharper ink) and never underflow
   assert.ok(rgba[centerIdx] < 60 && rgba[centerIdx] >= 0);
 });
+
+test('applyPngOptimalPredictor round-trips 100% losslessly and shrinks Flate stream size on 2-bit & 4-bit pages', () => {
+  const W = 1200;
+  const H = 1600;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+
+  // Draw realistic 150 DPI page with varied glyphs, diagonals, shaded header, and colored diagram block
+  for (let y = 40; y < 100; y++) {
+    for (let x = 40; x < 1160; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 225;
+      rgba[p + 1] = 232;
+      rgba[p + 2] = 244;
+    }
+  }
+  let seed = 1337;
+  const nextRand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let line = 0; line < 42; line++) {
+    const by = 120 + line * 34;
+    for (let ch = 0; ch < 66; ch++) {
+      if (nextRand() < 0.14) continue;
+      const bx = 60 + ch * 16;
+      const shape = Math.floor(nextRand() * 5);
+      for (let dy = 0; dy < 14; dy++) {
+        for (let dx = 0; dx < 9; dx++) {
+          const hit =
+            (shape === 0 && (dx <= 1 || dx >= 7 || dy === 6)) ||
+            (shape === 1 && (dx <= 1 || dy <= 1 || dy === 6 || dy >= 12)) ||
+            (shape === 2 && Math.abs(dx - dy * 0.6) < 1.5) ||
+            (shape === 3 && ((dx - 4) ** 2 + (dy - 7) ** 2 < 20 && (dx - 4) ** 2 + (dy - 7) ** 2 > 7)) ||
+            (shape === 4 && (dy <= 1 || dx === 4 || dx === 5));
+          if (hit) {
+            const p = ((by + dy) * W + (bx + dx)) * 4;
+            rgba[p] = 20;
+            rgba[p + 1] = 20;
+            rgba[p + 2] = 20;
+            const p2 = ((by + dy) * W + (bx + dx + 1)) * 4;
+            if (rgba[p2] === 255) {
+              rgba[p2] = 148;
+              rgba[p2 + 1] = 148;
+              rgba[p2 + 2] = 148;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Test 2-bit packed grayscale
+  const packed2 = pack2BitDeviceGray(rgba, W, H);
+  const rowBytes2 = Math.ceil((W * 2) / 8);
+  const pred2 = applyPngOptimalPredictor(packed2, rowBytes2, H);
+  const restored2 = reversePngPredictor(pred2, rowBytes2, H);
+  assert.deepEqual(restored2, packed2, '2-bit PNG predictor round-trip must be bit-exact');
+
+  const rawFlate2 = zlib.deflateSync(packed2);
+  const predFlate2 = zlib.deflateSync(pred2);
+  assert.ok(
+    predFlate2.byteLength < rawFlate2.byteLength,
+    `Expected PNG-predicted 2-bit Flate (${predFlate2.byteLength} B) < raw Flate (${rawFlate2.byteLength} B)`
+  );
+
+  // Test 4-bit indexed 16-color
+  const { packedData: packed4 } = quantizeIndexed16Color(rgba, W, H);
+  const rowBytes4 = Math.ceil(W / 2);
+  const pred4 = applyPngOptimalPredictor(packed4, rowBytes4, H);
+  const restored4 = reversePngPredictor(pred4, rowBytes4, H);
+  assert.deepEqual(restored4, packed4, '4-bit PNG predictor round-trip must be bit-exact');
+
+  const rawFlate4 = zlib.deflateSync(packed4);
+  const predFlate4 = zlib.deflateSync(pred4);
+  assert.ok(
+    predFlate4.byteLength < rawFlate4.byteLength,
+    `Expected PNG-predicted 4-bit Flate (${predFlate4.byteLength} B) < raw Flate (${rawFlate4.byteLength} B)`
+  );
+});
+
+test('cleanScanPaperForJpeg lifts off-white scanner paper to pure white while keeping ink & color stamps intact', () => {
+  const W = 64;
+  const H = 64;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const p = (y * W + x) * 4;
+      // Slightly noisy off-white scanned paper (~230..236)
+      const jitter = ((x * 7 + y * 13) % 5) - 2;
+      rgba[p] = 234 + jitter;
+      rgba[p + 1] = 232 + jitter;
+      rgba[p + 2] = 229 + jitter;
+      rgba[p + 3] = 255;
+    }
+  }
+
+  // Dark ink block at (10..20, 10..20)
+  for (let y = 10; y <= 20; y++) {
+    for (let x = 10; x <= 20; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 24;
+      rgba[p + 1] = 24;
+      rgba[p + 2] = 26;
+    }
+  }
+
+  // Saturated blue stamp at (36..52, 36..52)
+  for (let y = 36; y <= 52; y++) {
+    for (let x = 36; x <= 52; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 45;
+      rgba[p + 1] = 105;
+      rgba[p + 2] = 215;
+    }
+  }
+
+  cleanScanPaperForJpeg(rgba, W, H, 'standard');
+
+  // Off-white paper pixel at (4, 4) should lift to pure white
+  const paperIdx = (4 * W + 4) * 4;
+  assert.equal(rgba[paperIdx], 255);
+  assert.equal(rgba[paperIdx + 1], 255);
+  assert.equal(rgba[paperIdx + 2], 255);
+
+  // Dark ink remains untouched
+  const inkIdx = (15 * W + 15) * 4;
+  assert.equal(rgba[inkIdx], 24);
+  assert.equal(rgba[inkIdx + 1], 24);
+  assert.equal(rgba[inkIdx + 2], 26);
+
+  // Blue stamp remains untouched
+  const stampIdx = (44 * W + 44) * 4;
+  assert.equal(rgba[stampIdx], 45);
+  assert.equal(rgba[stampIdx + 1], 105);
+  assert.equal(rgba[stampIdx + 2], 215);
+});
+
+test('classifyPageContent distinguishes monochrome-text, color-graphics, and photo-rich pages', () => {
+  const W = 120;
+  const H = 120;
+
+  // 1. Monochrome text page
+  const mono = new Uint8ClampedArray(W * H * 4).fill(255);
+  for (let y = 10; y < 110; y += 12) {
+    for (let x = 10; x < 100; x += 4) {
+      const p = (y * W + x) * 4;
+      mono[p] = 20;
+      mono[p + 1] = 20;
+      mono[p + 2] = 20;
+    }
+  }
+  assert.equal(classifyPageContent(mono, W, H).kind, 'monochrome-text');
+
+  // 2. Color graphics / diagram page (white paper + flat colored badge/box + black text)
+  const graphics = new Uint8ClampedArray(mono);
+  for (let y = 20; y < 50; y++) {
+    for (let x = 20; x < 70; x++) {
+      const p = (y * W + x) * 4;
+      graphics[p] = 30;
+      graphics[p + 1] = 110;
+      graphics[p + 2] = 220;
+    }
+  }
+  assert.equal(classifyPageContent(graphics, W, H).kind, 'color-graphics');
+
+  // 3. Continuous-tone photograph page (smooth gradients across full frame)
+  const photo = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const p = (y * W + x) * 4;
+      photo[p] = Math.round(70 + (x / W) * 120);
+      photo[p + 1] = Math.round(80 + (y / H) * 100);
+      photo[p + 2] = Math.round(110 + ((x + y) / (W + H)) * 80);
+      photo[p + 3] = 255;
+    }
+  }
+  assert.equal(classifyPageContent(photo, W, H).kind, 'photo-rich');
+});
+

@@ -6,15 +6,33 @@ export type CompressionPriority = 'balanced' | 'sharp-text' | 'smooth-photos';
 
 export type OutputCodec =
   | 'vector-preserved'
+  | 'symbol-font-1bit'
   | 'ccitt-g4-1bit'
   | 'flate-2bit-gray'
   | 'indexed-16-color'
+  | 'hybrid-smart'
   | 'sharpened-jpeg'
   | 'original-lossless';
 
 export type InspectorMode = 'split' | 'side-by-side' | 'output';
 
-export type ActiveNavSection = 'product' | 'workspace' | 'queue' | 'presets' | 'guide';
+export type ActiveNavSection =
+  | 'product'
+  | 'workspace'
+  | 'editor'
+  | 'tools'
+  | 'queue'
+  | 'presets'
+  | 'guide';
+
+export type PdfToolId =
+  | 'merge'
+  | 'split'
+  | 'organize'
+  | 'images-to-pdf'
+  | 'pdf-to-images'
+  | 'watermark'
+  | 'metadata';
 
 export type CompressionStage = 'inspect' | 'render' | 'solve' | 'finalize';
 

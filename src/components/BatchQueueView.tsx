@@ -2,14 +2,17 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Combine,
   Download,
   Eye,
+  FilePenLine,
+  Files,
   FileUp,
   Loader2,
   Search,
   Trash2,
 } from 'lucide-react';
-import type { PdfQueueItem, QueueItemStatus } from '../types/pdf';
+import type { PdfQueueItem, PdfToolId, QueueItemStatus } from '../types/pdf';
 import { clampProgressPercent, computeBatchProgress } from '../utils/compressionProgress';
 import { calculateReductionPercent, formatBytes } from '../utils/formatters';
 
@@ -20,12 +23,16 @@ interface BatchQueueViewProps {
   canCompressAll: boolean;
   isCompressingAny: boolean;
   onInspectItem: (id: string) => void;
+  onOpenInEditor: (item: PdfQueueItem) => void;
+  onOpenTool: (tool: PdfToolId) => void;
   onCompressAll: () => void;
   onDownloadItem: (item: PdfQueueItem) => void;
   onDownloadAll: () => void;
   onRemoveItem: (id: string) => void;
   onClearAll: () => void;
-  onAddPdfClick: () => void;
+  onSingleUploadClick: () => void;
+  onBulkUploadClick: () => void;
+  onFilesSelected: (files: FileList | File[]) => void;
 }
 
 type StatusFilter = 'all' | QueueItemStatus;
@@ -37,15 +44,38 @@ export function BatchQueueView({
   canCompressAll,
   isCompressingAny,
   onInspectItem,
+  onOpenInEditor,
+  onOpenTool,
   onCompressAll,
   onDownloadItem,
   onDownloadAll,
   onRemoveItem,
   onClearAll,
-  onAddPdfClick,
+  onSingleUploadClick,
+  onBulkUploadClick,
+  onFilesSelected,
 }: BatchQueueViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [isDragOver, setIsDragOver] = useState(false);
+
+  const handleDragOver = (e: React.DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    setIsDragOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      onFilesSelected(e.dataTransfer.files);
+    }
+  };
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -65,25 +95,39 @@ export function BatchQueueView({
     return (
       <section
         aria-label="Batch queue empty state"
-        className="flex flex-col items-center justify-center rounded-xl border border-[#E4E7EC] bg-white px-6 py-16 text-center"
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed bg-white px-6 py-16 text-center transition-colors ${
+          isDragOver ? 'border-[#1D4ED8] bg-blue-50/40' : 'border-[#CBD5E1]'
+        }`}
       >
-        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] text-[#4B5563]">
-          <FileUp className="h-5 w-5" aria-hidden="true" />
+        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] text-[#1D4ED8]">
+          <Files className="h-5 w-5" aria-hidden="true" />
         </div>
         <h1 className="font-display text-xl font-bold text-[#111827]">
-          No scanned PDFs in your batch queue
+          Drop PDFs here for bulk compression
         </h1>
         <p className="mt-2 max-w-md text-sm text-[#4B5563]">
-          Add multiple scanned PDFs to normalize an entire folder to the same target size
-          limit (such as {targetLabel}) in one pass.
+          Upload multiple PDFs at once to compress every document to {targetLabel} in one pass,
+          or reuse them across Merge, Split, Organizer, and PDF Editor.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
-            onClick={onAddPdfClick}
-            className="inline-flex min-h-[42px] items-center rounded-lg bg-[#1D4ED8] px-5 py-2 text-sm font-semibold text-white hover:bg-[#1E40AF] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+            onClick={onBulkUploadClick}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#1D4ED8] px-5 py-2 text-sm font-semibold text-white hover:bg-[#1E40AF] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
           >
-            Add PDF Files
+            <Files className="h-4 w-4" aria-hidden="true" />
+            <span>Bulk Upload (Multiple PDFs)</span>
+          </button>
+          <button
+            type="button"
+            onClick={onSingleUploadClick}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[#D0D5DD] bg-white px-5 py-2 text-sm font-semibold text-[#111827] hover:bg-[#F7F8FA] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+          >
+            <FileUp className="h-4 w-4 text-[#4B5563]" aria-hidden="true" />
+            <span>Single PDF Upload</span>
           </button>
         </div>
       </section>
@@ -91,8 +135,18 @@ export function BatchQueueView({
   }
 
   return (
-    <section aria-label="Batch compression queue" className="space-y-4">
-      <div className="rounded-xl border border-[#E4E7EC] bg-white">
+    <section
+      aria-label="Batch compression queue"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="space-y-4"
+    >
+      <div
+        className={`rounded-xl border bg-white transition-colors ${
+          isDragOver ? 'border-[#1D4ED8] ring-2 ring-[#BFDBFE]' : 'border-[#E4E7EC]'
+        }`}
+      >
         {/* Header & Batch Controls */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#ECEEF2] px-5 py-4">
           <div>
@@ -102,11 +156,32 @@ export function BatchQueueView({
             <p className="mt-0.5 text-xs text-[#6B7280] tabular-nums">
               {items.length} {items.length === 1 ? 'file' : 'files'} · Original total{' '}
               {formatBytes(totalOriginal)}
-              {completedCount > 0 && ` · Compressed total ${formatBytes(totalOutput)}`}
+              {completedCount > 0 && ` · Compressed total ${formatBytes(totalOutput)}`} · Drag
+              &amp; drop more PDFs anywhere here
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onSingleUploadClick}
+              disabled={isCompressingAny}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs font-medium text-[#111827] hover:bg-[#F7F8FA] disabled:opacity-45 whitespace-nowrap"
+            >
+              <FileUp className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+              <span>+ Single PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onBulkUploadClick}
+              disabled={isCompressingAny}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs font-medium text-[#111827] hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-45 whitespace-nowrap"
+            >
+              <Files className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
+              <span>+ Bulk Upload</span>
+            </button>
+
             <button
               type="button"
               onClick={onCompressAll}
@@ -132,6 +207,17 @@ export function BatchQueueView({
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Download all ({completedCount})</span>
             </button>
+
+            {items.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => onOpenTool('merge')}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] whitespace-nowrap"
+              >
+                <Combine className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Merge in Tools</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -335,6 +421,15 @@ export function BatchQueueView({
                         >
                           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Inspect</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenInEditor(item)}
+                          aria-label={`Edit ${item.name} in PDF Editor`}
+                          className="inline-flex h-8 items-center gap-1 rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 text-xs font-medium text-[#1D4ED8] hover:bg-[#DBEAFE] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+                        >
+                          <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Edit</span>
                         </button>
                         <button
                           type="button"

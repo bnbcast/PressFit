@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  chooseMasterRenderDpi,
+  computeNormalizedRenderTarget,
   DISCRETE_DPI_LADDER,
   enhanceScanPixels,
   estimateStartingDpiIndex,
@@ -132,4 +134,48 @@ test('enhanceScanPixels applies grayscale and crisp-bw normalization accurately'
   enhanceScanPixels(crispInput, 'crisp-bw');
   assert.equal(crispInput[0], 255); // Paper background cleaned to pure white
   assert.equal(crispInput[4], 0); // Dark ink deepened to pure black
+});
+
+test('computeNormalizedRenderTarget preserves standard A4/Letter/A3 sizes and normalizes oversized CamScanner MediaBoxes', () => {
+  // Standard A4 portrait at 150 DPI -> 1240 x 1754 px (not normalized)
+  const a4 = computeNormalizedRenderTarget(595.28, 841.89, 150);
+  assert.equal(a4.normalizedFromOversized, false);
+  assert.equal(a4.widthPx, 1240);
+  assert.equal(a4.heightPx, 1754);
+
+  // Standard A3 stays untouched (long edge 1191 pt <= 1225 pt)
+  const a3 = computeNormalizedRenderTarget(841.89, 1190.55, 100);
+  assert.equal(a3.normalizedFromOversized, false);
+  assert.equal(a3.heightPx, 1654);
+
+  // CamScanner 1272x1800 pt portrait & 1800x1272 pt landscape normalized back to A4 physical scale
+  const camPortrait = computeNormalizedRenderTarget(1272, 1800, 150);
+  assert.equal(camPortrait.normalizedFromOversized, true);
+  assert.equal(camPortrait.widthPx, 1240);
+  assert.equal(camPortrait.heightPx, 1754);
+
+  const camLandscape = computeNormalizedRenderTarget(1800, 1272, 104);
+  assert.equal(camLandscape.normalizedFromOversized, true);
+  assert.equal(camLandscape.widthPx, 1216);
+  assert.equal(camLandscape.heightPx, 859);
+  assert.ok(
+    Math.abs(camLandscape.widthPx / camLandscape.heightPx - 1800 / 1272) < 0.01,
+    'Landscape aspect ratio must be preserved'
+  );
+
+  // Extreme phone photo-to-PDF MediaBox (3024x4032 pt) never exceeds safe canvas limits
+  const phoneScan = computeNormalizedRenderTarget(3024, 4032, 240);
+  assert.equal(phoneScan.normalizedFromOversized, true);
+  assert.ok(Math.max(phoneScan.widthPx, phoneScan.heightPx) <= 4096);
+  assert.ok(phoneScan.widthPx * phoneScan.heightPx <= 10_000_000);
+});
+
+test('chooseMasterRenderDpi scales down master DPI on dense multi-page tight-budget packets', () => {
+  const smallDoc = chooseMasterRenderDpi(2, 500 * 1024, 'auto', 'balanced');
+  const tight16Pages = chooseMasterRenderDpi(16, 200 * 1024, 'auto', 'balanced');
+  const huge50Pages = chooseMasterRenderDpi(50, 500 * 1024, 'auto', 'balanced');
+
+  assert.equal(smallDoc, 224);
+  assert.equal(tight16Pages, 156);
+  assert.ok(huge50Pages <= 132);
 });

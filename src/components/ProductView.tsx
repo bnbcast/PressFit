@@ -1,18 +1,32 @@
+import { useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
-  GitBranch,
+  ChevronDown,
+  FileCheck2,
+  FilePenLine,
   Lock,
   ShieldCheck,
 } from 'lucide-react';
-import { PORTAL_PRESETS } from '../data/presets';
-import type { PortalPreset } from '../types/pdf';
+import { PORTAL_PRESETS, QUICK_SIZE_TARGETS } from '../data/presets';
+import type {
+  CompressionPriority,
+  CompressionSettings,
+  PdfToolId,
+  PortalPreset,
+  ScanColorMode,
+  SizeUnit,
+} from '../types/pdf';
+import { PDF_TOOL_CATALOG } from './PdfToolsHubView';
 
 interface ProductViewProps {
   onOpenWorkspace: () => void;
+  onOpenEditor: () => void;
   onOpenPresets: () => void;
   onOpenGuide: () => void;
   onApplyPreset: (preset: PortalPreset) => void;
+  onLaunchWithSettings: (next: CompressionSettings) => void;
+  onOpenTool: (tool: PdfToolId) => void;
 }
 
 interface BenchmarkRow {
@@ -33,7 +47,7 @@ const BENCHMARKS: BenchmarkRow[] = [
     target: '≤ 200 KB',
     codec: '16-Color Crisp Indexed',
     outputSize: '186.4 KB',
-    presetId: 'gov-visa-200',
+    presetId: 'academic-200kb',
   },
   {
     profile: 'Scanned product spec with light-gray tables',
@@ -42,7 +56,7 @@ const BENCHMARKS: BenchmarkRow[] = [
     target: '≤ 200 KB',
     codec: 'Crisp 1-Bit CCITT G4',
     outputSize: '152.7 KB',
-    presetId: 'gov-visa-200',
+    presetId: 'govt-100kb',
   },
   {
     profile: 'HR onboarding ID & signed attestation',
@@ -51,7 +65,7 @@ const BENCHMARKS: BenchmarkRow[] = [
     target: '≤ 100 KB',
     codec: '2-Bit Sharp Grayscale',
     outputSize: '94.8 KB',
-    presetId: 'hr-onboarding-100',
+    presetId: 'govt-100kb',
   },
   {
     profile: 'Digital report with embedded chart images',
@@ -60,16 +74,148 @@ const BENCHMARKS: BenchmarkRow[] = [
     target: '≤ 300 KB',
     codec: 'Vector Text Preserved',
     outputSize: '141.2 KB',
-    presetId: 'banking-kyc-300',
+    presetId: 'banking-300kb',
   },
+];
+
+interface WorkflowCard {
+  id: string;
+  ceiling: string;
+  title: string;
+  documents: string;
+  engineStrategy: string;
+  presetId: string;
+}
+
+const SUBMISSION_WORKFLOWS: WorkflowCard[] = [
+  {
+    id: 'govt',
+    ceiling: '≤ 100 KB',
+    title: 'Government & Visa Portals',
+    documents: 'Immigration forms, civil certificates, tax schedules',
+    engineStrategy: 'Crisp 1-Bit CCITT G4 removes scanner gray noise so fine numerals stay sharp.',
+    presetId: 'govt-100kb',
+  },
+  {
+    id: 'academic',
+    ceiling: '≤ 200 KB',
+    title: 'University & Job Applications',
+    documents: 'Academic transcripts, signed resumes, reference letters',
+    engineStrategy: '2-Bit anti-aliased grayscale keeps dense tables and handwritten signatures intact.',
+    presetId: 'academic-200kb',
+  },
+  {
+    id: 'banking',
+    ceiling: '≤ 300 KB',
+    title: 'Banking & KYC Identity',
+    documents: 'Passports, national IDs, official colored ink seals',
+    engineStrategy: 'Color-safe routing preserves stamps and portraits without blowing past 300 KB.',
+    presetId: 'banking-300kb',
+  },
+  {
+    id: 'legal',
+    ceiling: '≤ 500 KB',
+    title: 'Contracts & Client Delivery',
+    documents: 'Multi-page agreements, audited invoices, technical specs',
+    engineStrategy: 'Strips bloated scanner streams while retaining print-grade clarity for sharing.',
+    presetId: 'email-500kb',
+  },
+];
+
+interface PipelineStep {
+  step: string;
+  title: string;
+  detail: string;
+}
+
+const PIPELINE_STEPS: PipelineStep[] = [
+  {
+    step: '01',
+    title: 'Inspect Structure',
+    detail: 'Reads page count, exact A4/Letter dimensions, and detects native vector text vs. raster scans.',
+  },
+  {
+    step: '02',
+    title: 'Normalize & Clean',
+    detail: 'Estimates paper luminance without ink contamination, preserves table ridges, and despeckles noise.',
+  },
+  {
+    step: '03',
+    title: 'Binary Search Fit',
+    detail: 'Tests real assembled PDF bytes across a 21-step DPI ladder to maximize sharpness under your cap.',
+  },
+  {
+    step: '04',
+    title: 'Verify & Export',
+    detail: 'Inspect at 100%–150% split zoom and save a standards-compliant PDF directly from local memory.',
+  },
+];
+
+interface FaqItem {
+  question: string;
+  answer: string;
+}
+
+const FAQ_ITEMS: FaqItem[] = [
+  {
+    question: 'Why does PressFit stay legible at 100 KB or 200 KB when other compressors blur text?',
+    answer:
+      'Generic compressors lower JPEG quality across the whole page, which creates blocky artifacts around small fonts and erases faint table borders. PressFit detects document structure and automatically routes text-heavy scans to 1-bit ITU-T T.6 CCITT Group 4, 2-bit anti-aliased grayscale, or 16-color indexed codecs so it can afford much higher DPI inside the same byte ceiling.',
+  },
+  {
+    question: 'Will thin light-gray table lines and shaded headers survive compression?',
+    answer:
+      'Yes. Our ink-immune background estimator separates gray paper noise from real strokes, while directional ridge detection reinforces horizontal and vertical 1 px table borders and corners without flooding light header fills.',
+  },
+  {
+    question: 'Are my passports, tax returns, or signed contracts ever uploaded to a server?',
+    answer:
+      'Never. Every stage—PDF parsing, canvas rasterization, binarization, CCITT Group 4 encoding, and final PDF object assembly—executes strictly inside your browser memory. Closing the tab clears all document buffers immediately.',
+  },
+  {
+    question: 'What happens if a very long color scan cannot physically fit inside 100 KB?',
+    answer:
+      'PressFit never silently breaks your file or leaves you guessing. If the target falls below the physical floor of the selected color mode, it delivers the smallest readable file it reached, flags the exact byte count clearly, and offers a one-click re-compression into Crisp B&W (CCITT G4) to fit under the cap.',
+  },
+  {
+    question: 'Can I normalize multiple scanned PDFs to the same portal size cap at once?',
+    answer:
+      'Yes. Drop an entire folder of PDFs into the Workspace or Batch Queue, set one target ceiling (for example 200 KB), and compress all files sequentially with live per-file and overall batch progress bars.',
+  },
+];
+
+type PageTier = 'short' | 'medium' | 'long';
+type DocKind = 'tables' | 'stamped' | 'digital';
+
+const PAGE_TIERS: Array<{ id: PageTier; label: string; avgPages: number }> = [
+  { id: 'short', label: '1–3 pages', avgPages: 2 },
+  { id: 'medium', label: '4–10 pages', avgPages: 7 },
+  { id: 'long', label: '11–20 pages', avgPages: 14 },
+];
+
+const DOC_KINDS: Array<{ id: DocKind; label: string }> = [
+  { id: 'tables', label: 'Forms & Tables' },
+  { id: 'stamped', label: 'Color & Stamps' },
+  { id: 'digital', label: 'Digital PDF' },
 ];
 
 export function ProductView({
   onOpenWorkspace,
+  onOpenEditor,
   onOpenPresets,
   onOpenGuide,
   onApplyPreset,
+  onLaunchWithSettings,
+  onOpenTool,
 }: ProductViewProps) {
+  const [plannerTarget, setPlannerTarget] = useState<{ value: string; unit: SizeUnit }>({
+    value: '200',
+    unit: 'KB',
+  });
+  const [plannerPages, setPlannerPages] = useState<PageTier>('medium');
+  const [plannerDocKind, setPlannerDocKind] = useState<DocKind>('tables');
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+
   const handleSelectBenchmarkPreset = (presetId: string) => {
     const found = PORTAL_PRESETS.find((p) => p.id === presetId);
     if (found) {
@@ -77,6 +223,83 @@ export function ProductView({
     } else {
       onOpenWorkspace();
     }
+  };
+
+  const plannerRecommendation = useMemo(() => {
+    const targetKb =
+      plannerTarget.unit === 'MB'
+        ? Number(plannerTarget.value) * 1024
+        : Number(plannerTarget.value);
+    const tier = PAGE_TIERS.find((t) => t.id === plannerPages) ?? PAGE_TIERS[1];
+    const kbPerPage = targetKb / tier.avgPages;
+
+    let colorMode: ScanColorMode = 'auto';
+    let priority: CompressionPriority = 'balanced';
+    let codecLabel = 'Crisp 1-Bit CCITT G4';
+    let dpiRange = '150–200 DPI';
+    let note = 'Adaptive binarization with table-ridge preservation keeps fine print sharp.';
+
+    if (plannerDocKind === 'digital') {
+      colorMode = 'auto';
+      priority = 'sharp-text';
+      codecLabel = 'Vector Text Preserved';
+      dpiRange = 'Infinite text · 120–180 DPI images';
+      note = 'Keeps native searchable fonts untouched and recompresses only embedded rasters.';
+    } else if (plannerDocKind === 'stamped') {
+      if (kbPerPage >= 90) {
+        colorMode = 'color';
+        priority = 'smooth-photos';
+        codecLabel = 'Sharpened Color JPEG';
+        dpiRange = '140–180 DPI';
+        note = 'Full RGB fidelity for wet stamps, seals, and portrait IDs.';
+      } else if (kbPerPage >= 30) {
+        colorMode = 'color';
+        priority = 'balanced';
+        codecLabel = '16-Color Crisp Indexed';
+        dpiRange = '130–165 DPI';
+        note = 'Preserves red/blue official stamps and clean white paper at higher DPI than JPEG.';
+      } else {
+        colorMode = 'auto';
+        priority = 'sharp-text';
+        codecLabel = '2-Bit Gray / CCITT G4 Fallback';
+        dpiRange = '120–150 DPI';
+        note = 'Tight per-page budget: Auto mode switches to crisp high-contrast codecs for readability.';
+      }
+    } else {
+      // Forms & Tables
+      if (kbPerPage >= 80) {
+        colorMode = 'grayscale';
+        priority = 'balanced';
+        codecLabel = '2-Bit Sharp Grayscale';
+        dpiRange = '160–210 DPI';
+        note = 'Smooth anti-aliased strokes with zero background grain and clean table grids.';
+      } else {
+        colorMode = 'crisp-bw';
+        priority = 'sharp-text';
+        codecLabel = 'Crisp 1-Bit CCITT G4';
+        dpiRange = kbPerPage >= 18 ? '150–195 DPI' : '115–150 DPI';
+        note = 'Lossless bi-level fax encoding fits 10–20 dense tabular pages cleanly under cap.';
+      }
+    }
+
+    return {
+      kbPerPage,
+      colorMode,
+      priority,
+      codecLabel,
+      dpiRange,
+      note,
+      targetLabel: `${plannerTarget.value} ${plannerTarget.unit}`,
+    };
+  }, [plannerDocKind, plannerPages, plannerTarget]);
+
+  const handleLaunchPlannedConfig = () => {
+    onLaunchWithSettings({
+      targetValue: plannerTarget.value,
+      targetUnit: plannerTarget.unit,
+      colorMode: plannerRecommendation.colorMode,
+      priority: plannerRecommendation.priority,
+    });
   };
 
   return (
@@ -263,24 +486,24 @@ export function ProductView({
           </div>
           <div className="p-5">
             <div className="font-mono text-xl font-bold text-[#111827] tabular-nums">
+              21-Step DPI
+            </div>
+            <div className="mt-1 text-xs text-[#6B7280]">
+              Solves the highest readable resolution that fits your cap
+            </div>
+          </div>
+          <div className="p-5">
+            <div className="font-mono text-xl font-bold text-[#111827] tabular-nums">
               0 Bytes Sent
             </div>
             <div className="mt-1 text-xs text-[#6B7280]">
               100% browser-local execution — files never touch a server
             </div>
           </div>
-          <div className="p-5">
-            <div className="font-mono text-xl font-bold text-[#111827] tabular-nums">
-              CI Tested
-            </div>
-            <div className="mt-1 text-xs text-[#6B7280]">
-              Automated typecheck, codec unit suite &amp; production builds
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* 2. Core Capabilities — Asymmetric Bento Grid (Editorial Numbering) */}
+      {/* 2. Core Capabilities — Expanded 6-Card Asymmetric Bento Grid */}
       <section aria-label="Core capabilities" className="space-y-6">
         <div className="max-w-2xl">
           <h2 className="font-display text-2xl font-bold tracking-tight text-[#111827] text-balance sm:text-3xl">
@@ -321,36 +544,293 @@ export function ProductView({
               03. Smart multi-codec clarity routing
             </h3>
             <p className="mt-2.5 text-sm leading-relaxed text-[#4B5563]">
-              When native vector text is detected, PressFit preserves it at infinite sharpness
-              and recompresses only embedded images. For scanned pages, Auto mode picks between
-              CCITT Group 4, 2-bit anti-aliased grayscale, 16-color indexed, or sharpened JPEG.
+              Auto mode evaluates your per-page byte budget and selects the optimal encoding
+              between ITU-T T.6 CCITT Group 4, 2-bit anti-aliased grayscale, 16-color crisp
+              indexed palettes, or unsharp-masked JPEG.
             </p>
           </article>
 
           <article className="rounded-xl border border-[#E4E7EC] bg-white p-6 lg:col-span-2">
             <h3 className="font-display text-lg font-semibold text-[#111827]">
-              04. Transparent progress, split-compare inspection &amp; batch normalization
+              04. Native vector text preservation &amp; scanner stream cleanup
             </h3>
             <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-[#4B5563]">
-              Watch every stage—Inspect, Render, Fit Size, and Finalize—with a live progress
-              bar and elapsed timer so you always know when output is ready. Verify fine print
-              at 100%–150% zoom with the split divider before downloading, or normalize an
-              entire folder in the Batch Queue.
+              When a PDF contains selectable vector typography alongside heavy embedded charts
+              or photos, PressFit preserves the vector text layer at infinite sharpness and
+              recompresses only the image streams—eliminating unnecessary rasterization and
+              bloat.
+            </p>
+          </article>
+
+          <article className="rounded-xl border border-[#E4E7EC] bg-white p-6 lg:col-span-2">
+            <h3 className="font-display text-lg font-semibold text-[#111827]">
+              05. Transparent 4-stage progress &amp; split-compare zoom inspection
+            </h3>
+            <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-[#4B5563]">
+              Track every stage—Inspect, Render, Fit Size, and Finalize—with a live progress
+              bar, elapsed timer, and browser-tab status so you always know when output is
+              ready. Drag the split divider at 100%–150% zoom to verify 8 pt numerals before
+              downloading.
+            </p>
+          </article>
+
+          <article className="rounded-xl border border-[#E4E7EC] bg-white p-6">
+            <h3 className="font-display text-lg font-semibold text-[#111827]">
+              06. Batch folder normalization &amp; portal presets
+            </h3>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#4B5563]">
+              Queue multiple scanned PDFs at once, apply one-click compliance profiles for
+              visa, KYC, or academic portals, and export every fitted file with clean target
+              filenames.
             </p>
           </article>
         </div>
       </section>
 
-      {/* 3. Real Compression Benchmarks (Claim-to-Proof Adjacency) */}
-      <section aria-label="Compression benchmarks" className="space-y-4">
+      {/* 2B. Complete Local PDF Toolkit Showcase */}
+      <section aria-label="Browser-local PDF toolkit" className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <h2 className="font-display text-2xl font-bold tracking-tight text-[#111827]">
-              Measured output across common portal ceilings
+              Complete local PDF toolkit — chained into exact compression
             </h2>
             <p className="mt-1.5 text-sm text-[#4B5563]">
-              Select any benchmark profile to load its exact target limit and scan color mode
-              directly in the Workspace.
+              Merge packets, extract page ranges, rotate sideways scans, pack photos into PDF,
+              stamp watermarks, or strip private metadata—then send any output straight to the
+              Exact-Size Compressor in one click.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenTool('merge')}
+            className="text-sm font-medium text-[#1D4ED8] hover:underline whitespace-nowrap"
+          >
+            Open PDF Tools Hub
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <button
+            type="button"
+            onClick={onOpenEditor}
+            className="group flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-5 text-left transition-colors hover:border-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+          >
+            <div>
+              <div className="flex items-center justify-between">
+                <FilePenLine className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+                <ArrowRight
+                  className="h-3.5 w-3.5 text-[#9CA3AF] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#1D4ED8]"
+                  aria-hidden="true"
+                />
+              </div>
+              <h3 className="mt-3 font-display text-sm font-semibold text-[#111827]">
+                PDF Text Editor
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
+                Google Docs writer &amp; in-place PDF edits
+              </p>
+            </div>
+          </button>
+          {PDF_TOOL_CATALOG.map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                onClick={() => onOpenTool(tool.id)}
+                className="group flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-5 text-left transition-colors hover:border-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <Icon
+                      className="h-4 w-4 text-[#1D4ED8]"
+                      aria-hidden="true"
+                    />
+                    <ArrowRight
+                      className="h-3.5 w-3.5 text-[#9CA3AF] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#1D4ED8]"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <h3 className="mt-3 font-display text-sm font-semibold text-[#111827]">
+                    {tool.label}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
+                    {tool.shortDesc}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3. Interactive Quick-Fit Target Planner */}
+      <section aria-label="Interactive target planner" className="space-y-4">
+        <div className="max-w-2xl">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-[#111827]">
+            Plan your target ceiling before uploading
+          </h2>
+          <p className="mt-1.5 text-sm text-[#4B5563]">
+            Preview how PressFit budgets bytes per page and selects a codec for your document
+            profile, then launch the Workspace pre-configured.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 rounded-xl border border-[#E4E7EC] bg-white p-6 lg:grid-cols-[1.1fr_0.9fr] lg:p-7">
+          {/* Interactive selectors */}
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-[#111827]">
+                Portal size ceiling
+              </span>
+              <div
+                role="group"
+                aria-label="Choose target ceiling"
+                className="grid grid-cols-5 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+              >
+                {QUICK_SIZE_TARGETS.map((t) => {
+                  const active =
+                    plannerTarget.value === t.value && plannerTarget.unit === t.unit;
+                  return (
+                    <button
+                      key={t.label}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setPlannerTarget({ value: t.value, unit: t.unit })}
+                      className={`min-h-[38px] rounded-md px-2 font-mono text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                        active
+                          ? 'bg-white text-[#111827] shadow-xs'
+                          : 'text-[#4B5563] hover:text-[#111827]'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-[#111827]">
+                  Approximate page count
+                </span>
+                <div
+                  role="group"
+                  aria-label="Choose page count range"
+                  className="grid grid-cols-3 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+                >
+                  {PAGE_TIERS.map((tier) => {
+                    const active = plannerPages === tier.id;
+                    return (
+                      <button
+                        key={tier.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setPlannerPages(tier.id)}
+                        className={`min-h-[38px] rounded-md px-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                          active
+                            ? 'bg-white text-[#111827] shadow-xs'
+                            : 'text-[#4B5563] hover:text-[#111827]'
+                        }`}
+                      >
+                        {tier.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-[#111827]">
+                  Document type
+                </span>
+                <div
+                  role="group"
+                  aria-label="Choose document type"
+                  className="grid grid-cols-3 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+                >
+                  {DOC_KINDS.map((kind) => {
+                    const active = plannerDocKind === kind.id;
+                    return (
+                      <button
+                        key={kind.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setPlannerDocKind(kind.id)}
+                        className={`min-h-[38px] rounded-md px-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                          active
+                            ? 'bg-white text-[#111827] shadow-xs'
+                            : 'text-[#4B5563] hover:text-[#111827]'
+                        }`}
+                      >
+                        {kind.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Calculated Engine Recommendation */}
+          <div className="flex flex-col justify-between rounded-lg border border-[#E4E7EC] bg-[#F9FAFB] p-5">
+            <div className="space-y-3">
+              <div className="flex items-baseline justify-between border-b border-[#E4E7EC] pb-3">
+                <span className="text-xs font-medium text-[#4B5563]">
+                  Recommended engine path
+                </span>
+                <span className="font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
+                  ~{plannerRecommendation.kbPerPage.toFixed(1)} KB / page
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <div className="text-[#6B7280]">Selected codec</div>
+                  <div className="mt-0.5 font-semibold text-[#111827]">
+                    {plannerRecommendation.codecLabel}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[#6B7280]">Expected clarity</div>
+                  <div className="mt-0.5 font-mono font-semibold text-[#111827] tabular-nums">
+                    {plannerRecommendation.dpiRange}
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-xs leading-relaxed text-[#4B5563]">
+                {plannerRecommendation.note}
+              </p>
+            </div>
+
+            <div className="mt-5 pt-2">
+              <button
+                type="button"
+                onClick={handleLaunchPlannedConfig}
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+              >
+                <span>
+                  Open Workspace configured for ≤ {plannerRecommendation.targetLabel}
+                </span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Built for Strict Submission Workflows */}
+      <section aria-label="Submission workflows" className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <h2 className="font-display text-2xl font-bold tracking-tight text-[#111827]">
+              Built for real submission portals
+            </h2>
+            <p className="mt-1.5 text-sm text-[#4B5563]">
+              Pre-calibrated profiles match common institutional upload limits so you do not
+              waste time testing settings manually.
             </p>
           </div>
           <button
@@ -360,6 +840,48 @@ export function ProductView({
           >
             View all portal presets
           </button>
+        </div>
+
+        <div className="grid grid-cols-1 divide-y divide-[#ECEEF2] rounded-xl border border-[#E4E7EC] bg-white sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+          {SUBMISSION_WORKFLOWS.map((wf) => (
+            <div key={wf.id} className="flex flex-col justify-between p-6">
+              <div>
+                <div className="font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
+                  {wf.ceiling}
+                </div>
+                <h3 className="mt-2 font-display text-base font-semibold text-[#111827]">
+                  {wf.title}
+                </h3>
+                <p className="mt-1.5 text-xs font-medium text-[#374151]">{wf.documents}</p>
+                <p className="mt-2 text-xs leading-relaxed text-[#6B7280]">
+                  {wf.engineStrategy}
+                </p>
+              </div>
+              <div className="mt-5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleSelectBenchmarkPreset(wf.presetId)}
+                  className="inline-flex min-h-[34px] items-center gap-1 text-xs font-semibold text-[#1D4ED8] hover:text-[#1E40AF] hover:underline whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+                >
+                  <span>Load profile</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 5. Measured Compression Benchmarks (Claim-to-Proof Adjacency) */}
+      <section aria-label="Compression benchmarks" className="space-y-4">
+        <div className="max-w-2xl">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-[#111827]">
+            Measured output across common portal ceilings
+          </h2>
+          <p className="mt-1.5 text-sm text-[#4B5563]">
+            Select any benchmark profile to load its target limit and scan color mode directly
+            in the Workspace.
+          </p>
         </div>
 
         <div className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
@@ -398,7 +920,7 @@ export function ProductView({
                       <button
                         type="button"
                         onClick={() => handleSelectBenchmarkPreset(row.presetId)}
-                        className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#E4E7EC] bg-white px-2.5 py-1 text-xs font-medium text-[#111827] transition-colors hover:border-[#1D4ED8] hover:text-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#E4E7EC] bg-white px-2.5 py-1 text-xs font-medium text-[#111827] transition-colors hover:border-[#1D4ED8] hover:text-[#1D4ED8] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
                       >
                         <span>Use target</span>
                         <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -412,9 +934,48 @@ export function ProductView({
         </div>
       </section>
 
-      {/* 4. Privacy & Engineering / CI-CD Standards */}
+      {/* 6. 4-Stage Precision Pipeline */}
+      <section aria-label="How the compression pipeline works" className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <h2 className="font-display text-2xl font-bold tracking-tight text-[#111827]">
+              How the 4-stage precision solver works
+            </h2>
+            <p className="mt-1.5 text-sm text-[#4B5563]">
+              Every compression pass is deterministic, observable in real time, and measured
+              against final PDF bytes—never rough percentage estimates.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="text-sm font-medium text-[#1D4ED8] hover:underline whitespace-nowrap"
+          >
+            Read full technical guide
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {PIPELINE_STEPS.map((item) => (
+            <div
+              key={item.step}
+              className="rounded-xl border border-[#E4E7EC] bg-white p-5"
+            >
+              <div className="font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
+                Stage {item.step}
+              </div>
+              <h3 className="mt-2 font-display text-base font-semibold text-[#111827]">
+                {item.title}
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#4B5563]">{item.detail}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 7. Privacy & Document Standards (Customer-Facing Trust Architecture) */}
       <section
-        aria-label="Privacy and engineering standards"
+        aria-label="Privacy and document compatibility standards"
         className="grid grid-cols-1 gap-6 lg:grid-cols-2"
       >
         <div className="rounded-xl border border-[#E4E7EC] bg-white p-7">
@@ -448,16 +1009,16 @@ export function ProductView({
 
         <div className="rounded-xl border border-[#E4E7EC] bg-white p-7">
           <div className="flex items-center gap-2.5 text-[#111827]">
-            <GitBranch className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+            <FileCheck2 className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
             <h2 className="font-display text-lg font-semibold">
-              CI/CD Verified &amp; Container-Ready Delivery
+              Standards-Compliant PDF Output &amp; Print Fidelity
             </h2>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-[#4B5563]">
-            Built with decoupled TypeScript modules and automated release gates. Every commit
-            runs strict TypeScript checks, deterministic unit tests across the CCITT G4
-            encoder, binarizer, and binary-search solver, plus reproducible Vite static builds
-            and multi-stage Docker Nginx packaging.
+            Strict government and banking portals often reject malformed or non-standard PDFs.
+            PressFit preserves exact original A4, US Letter, and mixed page orientations while
+            stripping redundant scanner metadata to output clean, universally readable PDF 1.7
+            files.
           </p>
           <div className="mt-5 grid grid-cols-2 gap-4 border-t border-[#ECEEF2] pt-4 text-xs">
             <div className="flex items-start gap-2">
@@ -466,9 +1027,9 @@ export function ProductView({
                 aria-hidden="true"
               />
               <div>
-                <div className="font-semibold text-[#111827]">GitHub Actions CI/CD</div>
+                <div className="font-semibold text-[#111827]">Exact page geometry</div>
                 <div className="mt-0.5 text-[#6B7280]">
-                  Automated lint, unit test suite, and Pages / container deploys.
+                  Retains original point dimensions for accurate scaling and printing.
                 </div>
               </div>
             </div>
@@ -478,9 +1039,9 @@ export function ProductView({
                 aria-hidden="true"
               />
               <div>
-                <div className="font-semibold text-[#111827]">Hardened static build</div>
+                <div className="font-semibold text-[#111827]">Universal viewer support</div>
                 <div className="mt-0.5 text-[#6B7280]">
-                  CSP &amp; security headers configured in Dockerfile / Nginx.
+                  Verified across Acrobat, Preview, Chrome, and portal validators.
                 </div>
               </div>
             </div>
@@ -488,7 +1049,48 @@ export function ProductView({
         </div>
       </section>
 
-      {/* 5. Closing Conversion Band */}
+      {/* 8. Technical FAQ Accordion */}
+      <section aria-label="Frequently asked questions" className="space-y-4">
+        <div className="max-w-2xl">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-[#111827]">
+            Common questions about exact-size compression
+          </h2>
+          <p className="mt-1.5 text-sm text-[#4B5563]">
+            Clear technical answers on readability, privacy, and strict portal upload limits.
+          </p>
+        </div>
+
+        <div className="divide-y divide-[#ECEEF2] rounded-xl border border-[#E4E7EC] bg-white">
+          {FAQ_ITEMS.map((item, idx) => {
+            const isOpen = openFaqIdx === idx;
+            return (
+              <div key={item.question}>
+                <button
+                  type="button"
+                  onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                  aria-expanded={isOpen}
+                  className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm font-semibold text-[#111827] transition-colors hover:bg-[#F9FAFB] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1D4ED8]"
+                >
+                  <span>{item.question}</span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-[#6B7280] transition-transform duration-150 ${
+                      isOpen ? 'rotate-180 text-[#1D4ED8]' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+                {isOpen && (
+                  <div className="px-6 pb-5 text-sm leading-relaxed text-[#4B5563]">
+                    {item.answer}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 9. Closing Conversion Band */}
       <section
         aria-label="Get started"
         className="flex flex-col items-start justify-between gap-6 rounded-xl border border-[#E4E7EC] bg-white p-7 sm:flex-row sm:items-center sm:p-9"

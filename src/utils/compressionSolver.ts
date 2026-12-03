@@ -39,8 +39,106 @@ export interface SolverOutcome<TPayload = unknown> {
 }
 
 export const DISCRETE_DPI_LADDER = [
-  260, 240, 224, 208, 194, 180, 168, 156, 146, 136, 126, 118, 110, 102, 94, 86, 78, 70, 62, 54, 48,
+  300, 272, 248, 224, 204, 186, 170, 156, 144, 136, 128, 120, 114, 108, 104, 100, 96, 92, 88, 84,
+  80, 76, 72, 68, 64, 56, 48, 42, 36,
 ];
+
+const A4_LONG_EDGE_PT = 842;
+const OVERSIZED_MEDIABOX_THRESHOLD_PT = 1225; // Exceeds standard A3 (1191 pt) and Tabloid (1224 pt)
+const MAX_CANVAS_EDGE_PX = 4096;
+const MAX_CANVAS_PIXELS = 10_000_000; // 10 MP browser-safe ceiling per page
+
+export interface NormalizedRenderTarget {
+  scale: number;
+  widthPx: number;
+  heightPx: number;
+  normalizedFromOversized: boolean;
+}
+
+/**
+ * Computes safe, physically-normalized raster dimensions for a PDF page at a target DPI.
+ *
+ * Mobile scanner apps (CamScanner, Adobe Scan, photo-to-PDF exporters) frequently write raw
+ * pixel counts (e.g. 1272×1800 pt or 2480×3508 pt) directly as the PDF MediaBox instead of
+ * standard A4/Letter points (~595×842 pt). Scaling those raw MediaBoxes by `dpi / 72` creates
+ * 4×–20× oversized canvases, causing browser memory exhaustion, multi-minute stalls, and missed
+ * KB targets.
+ *
+ * When a page's long edge exceeds Tabloid/A3 (1225 pt), this normalizes the physical reference
+ * long edge to A4 (842 pt) while preserving exact aspect ratio, and enforces browser-safe canvas
+ * bounds (<= 4096 px per side and <= 10 MP per page).
+ */
+export function computeNormalizedRenderTarget(
+  widthPt: number,
+  heightPt: number,
+  dpi: number
+): NormalizedRenderTarget {
+  const safeW = Math.max(1, widthPt);
+  const safeH = Math.max(1, heightPt);
+  const longEdgePt = Math.max(safeW, safeH);
+  const normalizedFromOversized = longEdgePt > OVERSIZED_MEDIABOX_THRESHOLD_PT;
+  const pointNormFactor = normalizedFromOversized ? A4_LONG_EDGE_PT / longEdgePt : 1;
+
+  let scale = (dpi / 72) * pointNormFactor;
+  let widthPx = safeW * scale;
+  let heightPx = safeH * scale;
+
+  const maxEdge = Math.max(widthPx, heightPx);
+  if (maxEdge > MAX_CANVAS_EDGE_PX) {
+    const edgeFactor = MAX_CANVAS_EDGE_PX / maxEdge;
+    scale *= edgeFactor;
+    widthPx *= edgeFactor;
+    heightPx *= edgeFactor;
+  }
+
+  const area = widthPx * heightPx;
+  if (area > MAX_CANVAS_PIXELS) {
+    const areaFactor = Math.sqrt(MAX_CANVAS_PIXELS / area);
+    scale *= areaFactor;
+    widthPx *= areaFactor;
+    heightPx *= areaFactor;
+  }
+
+  return {
+    scale,
+    widthPx: Math.max(1, Math.round(widthPx)),
+    heightPx: Math.max(1, Math.round(heightPx)),
+    normalizedFromOversized,
+  };
+}
+
+/**
+ * Chooses an efficient master rasterization DPI based on page count, per-page KB budget,
+ * color mode, and priority so multi-page scans stay fast and well within browser memory limits.
+ */
+export function chooseMasterRenderDpi(
+  pageCount: number,
+  targetBytes: number,
+  colorMode: ScanColorMode,
+  priority: CompressionPriority
+): number {
+  const safePages = Math.max(1, pageCount);
+  const kbPerPage = targetBytes / 1024 / safePages;
+
+  let dpi: number;
+  if (colorMode === 'crisp-bw') {
+    dpi = kbPerPage < 18 ? 170 : kbPerPage < 45 ? 204 : 248;
+  } else if (colorMode === 'color' || priority === 'smooth-photos') {
+    dpi = kbPerPage < 22 ? 144 : kbPerPage < 55 ? 170 : 204;
+  } else {
+    dpi = kbPerPage < 18 ? 156 : kbPerPage < 45 ? 186 : 224;
+  }
+
+  if (safePages > 40) {
+    dpi = Math.min(dpi, 132);
+  } else if (safePages > 24) {
+    dpi = Math.min(dpi, 156);
+  } else if (safePages > 12) {
+    dpi = Math.min(dpi, 170);
+  }
+
+  return dpi;
+}
 
 /**
  * Returns the ordered candidate DPI tiers (highest to lowest) and quality floors
@@ -56,7 +154,7 @@ export function getCompressionProfile(priority: CompressionPriority): {
     case 'sharp-text':
       // Prefers retaining crisp higher DPI even at slightly stronger JPEG quantization
       return {
-        dpiTiers: [180, 154, 132, 114, 98, 84, 72, 60, 50, 42, 34],
+        dpiTiers: [204, 176, 152, 132, 114, 98, 84, 72, 60, 50, 42, 34],
         cleanMinQuality: 0.28,
         absoluteMinQuality: 0.14,
         maxQuality: 0.9,
@@ -64,7 +162,7 @@ export function getCompressionProfile(priority: CompressionPriority): {
     case 'smooth-photos':
       // Steps down DPI sooner so photos/stamps stay free of blocky DCT artifacts
       return {
-        dpiTiers: [160, 136, 116, 98, 84, 70, 58, 48, 40, 32],
+        dpiTiers: [180, 154, 132, 114, 98, 84, 70, 58, 48, 40, 32],
         cleanMinQuality: 0.46,
         absoluteMinQuality: 0.18,
         maxQuality: 0.92,
@@ -72,7 +170,7 @@ export function getCompressionProfile(priority: CompressionPriority): {
     case 'balanced':
     default:
       return {
-        dpiTiers: [168, 144, 124, 106, 92, 78, 66, 55, 45, 36],
+        dpiTiers: [192, 164, 140, 120, 102, 88, 76, 64, 54, 44, 36],
         cleanMinQuality: 0.35,
         absoluteMinQuality: 0.15,
         maxQuality: 0.92,

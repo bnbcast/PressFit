@@ -22,6 +22,223 @@
   }
 }
 
+@layer components {
+  .pf-docs-editor .ProseMirror {
+    outline: none;
+    min-height: 680px;
+    color: #111827;
+    font-size: 11pt;
+    line-height: var(--pf-line-height, 1.45);
+    word-break: break-word;
+  }
+
+  .pf-docs-editor .ProseMirror p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    color: #9ca3af;
+    pointer-events: none;
+    height: 0;
+  }
+
+  .pf-docs-editor .ProseMirror h1 {
+    font-family: inherit;
+    font-size: 20pt;
+    font-weight: 700;
+    line-height: 1.24;
+    margin: 0.7em 0 0.35em;
+    color: #111827;
+  }
+
+  .pf-docs-editor .ProseMirror h1:first-child {
+    margin-top: 0;
+  }
+
+  .pf-docs-editor .ProseMirror h2 {
+    font-family: inherit;
+    font-size: 15.5pt;
+    font-weight: 700;
+    line-height: 1.28;
+    margin: 0.75em 0 0.3em;
+    color: #111827;
+  }
+
+  .pf-docs-editor .ProseMirror h3 {
+    font-family: inherit;
+    font-size: 12.5pt;
+    font-weight: 600;
+    line-height: 1.32;
+    margin: 0.65em 0 0.25em;
+    color: #1f2937;
+  }
+
+  .pf-docs-editor .ProseMirror p {
+    margin: 0 0 0.55em;
+  }
+
+  .pf-docs-editor .ProseMirror ul {
+    list-style-type: disc;
+    padding-left: 1.5rem;
+    margin: 0.25em 0 0.65em;
+  }
+
+  .pf-docs-editor .ProseMirror ol {
+    list-style-type: decimal;
+    padding-left: 1.5rem;
+    margin: 0.25em 0 0.65em;
+  }
+
+  .pf-docs-editor .ProseMirror li {
+    margin: 0.2em 0;
+  }
+
+  .pf-docs-editor .ProseMirror ul[data-type="taskList"] {
+    list-style: none;
+    padding-left: 0.25rem;
+  }
+
+  .pf-docs-editor .ProseMirror ul[data-type="taskList"] li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+  }
+
+  .pf-docs-editor .ProseMirror ul[data-type="taskList"] li > label {
+    margin-top: 0.22rem;
+    flex-shrink: 0;
+    user-select: none;
+  }
+
+  .pf-docs-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    accent-color: #1d4ed8;
+    cursor: pointer;
+  }
+
+  .pf-docs-editor .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div {
+    color: #6b7280;
+    text-decoration: line-through;
+  }
+
+  .pf-docs-editor .ProseMirror blockquote {
+    border-left: 3px solid #cbd5e1;
+    padding-left: 0.9rem;
+    margin: 0.6em 0;
+    color: #374151;
+    font-style: italic;
+  }
+
+  .pf-docs-editor .ProseMirror code {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.9em;
+    background-color: #f1f5f9;
+    padding: 0.1em 0.35em;
+    border-radius: 3px;
+    color: #1e293b;
+  }
+
+  .pf-docs-editor .ProseMirror pre {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 9.5pt;
+    background-color: #f7f8fa;
+    border: 1px solid #e4e7ec;
+    border-radius: 6px;
+    padding: 0.75rem 0.9rem;
+    margin: 0.6em 0;
+    overflow-x: auto;
+  }
+
+  .pf-docs-editor .ProseMirror pre code {
+    background: transparent;
+    padding: 0;
+  }
+
+  .pf-docs-editor .ProseMirror a {
+    color: #1d4ed8;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .pf-docs-editor .ProseMirror hr {
+    border: none;
+    border-top: 1px solid #d1d5db;
+    margin: 1rem 0;
+  }
+
+  .pf-docs-editor .ProseMirror table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.75rem 0;
+    table-layout: fixed;
+  }
+
+  .pf-docs-editor .ProseMirror th,
+  .pf-docs-editor .ProseMirror td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    vertical-align: top;
+    min-width: 48px;
+    position: relative;
+  }
+
+  .pf-docs-editor .ProseMirror th {
+    background-color: #f3f5f9;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .pf-docs-editor .ProseMirror .selectedCell::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(29, 78, 216, 0.08);
+    pointer-events: none;
+  }
+
+  .pf-docs-editor .ProseMirror img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0.75rem auto;
+    border-radius: 4px;
+  }
+
+  .pf-docs-editor .ProseMirror img.ProseMirror-selectednode {
+    outline: 2px solid #1d4ed8;
+    outline-offset: 2px;
+  }
+
+  .pf-docs-editor .pf-page-break {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 1.25rem -24px;
+    padding: 6px 24px;
+    user-select: none;
+    color: #6b7280;
+    font-size: 11px;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+  }
+
+  .pf-docs-editor .pf-page-break::before,
+  .pf-docs-editor .pf-page-break::after {
+    content: "";
+    flex: 1;
+    border-top: 1px dashed #cbd5e1;
+  }
+
+  .pf-docs-editor .pf-search-match {
+    background-color: #fef08a;
+    border-radius: 2px;
+  }
+
+  .pf-docs-editor .pf-search-match-active {
+    background-color: #fb923c;
+    color: #111827;
+    border-radius: 2px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
