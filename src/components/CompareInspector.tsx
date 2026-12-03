@@ -1,0 +1,544 @@
+import { useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileText,
+  Loader2,
+  Trash2,
+} from 'lucide-react';
+import type { CompressionSettings, InspectorMode, PdfQueueItem } from '../types/pdf';
+import { clampProgressPercent } from '../utils/compressionProgress';
+import { calculateReductionPercent, formatBytes } from '../utils/formatters';
+import { CompressionProgressBanner } from './CompressionProgressBanner';
+
+interface CompareInspectorProps {
+  item: PdfQueueItem;
+  settings: CompressionSettings;
+  targetLabel: string;
+  canCompress: boolean;
+  onCompressActive: () => void;
+  onDownload: (item: PdfQueueItem) => void;
+  onRemove: (id: string) => void;
+  onRecompressCrispBw?: () => void;
+}
+
+type ZoomLevel = 'fit' | '100' | '150';
+
+export function CompareInspector({
+  item,
+  settings,
+  targetLabel,
+  canCompress,
+  onCompressActive,
+  onDownload,
+  onRemove,
+  onRecompressCrispBw,
+}: CompareInspectorProps) {
+  const [pageIndex, setPageIndex] = useState(0);
+  const [viewMode, setViewMode] = useState<InspectorMode>('split');
+  const [zoom, setZoom] = useState<ZoomLevel>('fit');
+  const [splitPercent, setSplitPercent] = useState(50);
+  const splitBoxRef = useRef<HTMLDivElement | null>(null);
+  const isDraggingRef = useRef(false);
+
+  const safePageIndex = Math.min(pageIndex, Math.max(0, item.pageCount - 1));
+  const originalSrc = item.originalPageDataUrls[safePageIndex];
+  const compressedSrc = item.result?.compressedPageDataUrls[safePageIndex];
+  const isCompressing = item.status === 'compressing';
+  const progressPercent = Math.max(
+    4,
+    clampProgressPercent(item.progressState?.ratio ?? item.progressRatio ?? 0.06)
+  );
+  const hasResult = Boolean(item.result && compressedSrc) && !isCompressing;
+
+  const reductionPct = item.result
+    ? calculateReductionPercent(item.originalSize, item.result.byteLength)
+    : 0;
+
+  const updateSplitFromClientX = (clientX: number) => {
+    const el = splitBoxRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const pct = ((clientX - rect.left) / rect.width) * 100;
+    setSplitPercent(Math.min(96, Math.max(4, Math.round(pct))));
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    isDraggingRef.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    updateSplitFromClientX(e.clientX);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current) return;
+    updateSplitFromClientX(e.clientX);
+  };
+
+  const handlePointerUp = () => {
+    isDraggingRef.current = false;
+  };
+
+  const imageWidthClass =
+    zoom === 'fit'
+      ? 'w-full max-w-[660px]'
+      : zoom === '100'
+      ? 'w-[760px] max-w-none'
+      : 'w-[1080px] max-w-none';
+
+  return (
+    <section aria-label="Document preview and size metrics" className="flex flex-col gap-4">
+      {/* Top File Header & Summary Metric Strip */}
+      <div className="rounded-xl border border-[#E4E7EC] bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEEF2] px-5 py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <FileText className="h-4 w-4 shrink-0 text-[#4B5563]" aria-hidden="true" />
+            <h1 className="truncate font-display text-base font-semibold text-[#111827]">
+              {item.name}
+            </h1>
+            <span className="hidden text-xs text-[#6B7280] sm:inline">
+              · {item.pageCount} {item.pageCount === 1 ? 'page' : 'pages'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onRemove(item.id)}
+              aria-label={`Remove ${item.name}`}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-medium text-[#4B5563] transition-colors hover:border-[#D0D5DD] hover:text-[#DC2626] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Remove</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!item.result || isCompressing}
+              onClick={() => onDownload(item)}
+              title={
+                isCompressing
+                  ? 'Compression in progress — download unlocks when complete'
+                  : !item.result
+                  ? `Compress to ${targetLabel} first to unlock download`
+                  : `Download compressed PDF (${formatBytes(item.result.byteLength)})`
+              }
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#111827] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1F2937] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+            >
+              {isCompressing ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  <span>Processing ({progressPercent}%)</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Download PDF</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Quantitative Metrics Strip (tabular numerals, flat hairline dividers) */}
+        <div
+          data-testid="metrics-strip"
+          className="grid grid-cols-2 divide-y divide-[#ECEEF2] sm:grid-cols-4 sm:divide-x sm:divide-y-0"
+        >
+          <div className="px-5 py-3.5">
+            <div className="text-xs text-[#6B7280]">Original size</div>
+            <div className="mt-1 font-mono text-lg font-semibold text-[#111827] tabular-nums">
+              {formatBytes(item.originalSize)}
+            </div>
+          </div>
+
+          <div className="px-5 py-3.5">
+            <div className="text-xs text-[#6B7280]">Output size</div>
+            <div
+              data-testid="output-size-value"
+              className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
+                isCompressing
+                  ? 'text-[#1D4ED8]'
+                  : item.result
+                  ? item.result.hitTarget
+                    ? 'text-[#16A34A]'
+                    : 'text-[#D97706]'
+                  : 'text-[#9CA3AF]'
+              }`}
+            >
+              {isCompressing
+                ? `${progressPercent}%`
+                : item.result
+                ? formatBytes(item.result.byteLength)
+                : 'Not ready'}
+            </div>
+          </div>
+
+          <div className="px-5 py-3.5">
+            <div className="text-xs text-[#6B7280]">Size reduction</div>
+            <div className="mt-1 font-mono text-lg font-semibold text-[#111827] tabular-nums">
+              {!isCompressing && item.result ? `-${reductionPct.toFixed(1)}%` : '—'}
+            </div>
+          </div>
+
+          <div className="px-5 py-3.5">
+            <div className="text-xs text-[#6B7280]">Fit status</div>
+            <div className="mt-1 flex items-center gap-1.5 text-sm font-medium">
+              {isCompressing ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 shrink-0 animate-spin text-[#1D4ED8]"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate text-[#1D4ED8]">
+                    Fitting to {targetLabel}…
+                  </span>
+                </>
+              ) : item.result ? (
+                item.result.hitTarget ? (
+                  <>
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0 text-[#16A34A]"
+                      aria-hidden="true"
+                    />
+                    <span className="text-[#15803D] tabular-nums">
+                      Fits under {formatBytes(item.result.targetBytes)}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle
+                      className="h-4 w-4 shrink-0 text-[#D97706]"
+                      aria-hidden="true"
+                    />
+                    <span className="text-[#B45309]">At minimum floor</span>
+                  </>
+                )
+              ) : (
+                <span className="text-[#6B7280]">Awaiting compression</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Optional contextual note (e.g. low-DPI legibility rescue, floor warning, or vector preservation) */}
+        {!isCompressing && (item.result?.note || item.errorMessage) && (
+          <div
+            role={item.errorMessage ? 'alert' : 'status'}
+            className={`flex flex-wrap items-center justify-between gap-2 border-t px-5 py-2.5 text-xs ${
+              item.errorMessage
+                ? 'border-red-100 bg-red-50/70 text-[#B91C1C]'
+                : item.result?.codec === 'vector-preserved' ||
+                  item.result?.codec === 'original-lossless'
+                ? 'border-emerald-100 bg-emerald-50/60 text-[#166534]'
+                : 'border-amber-100 bg-amber-50/70 text-[#92400E]'
+            }`}
+          >
+            <span>{item.errorMessage ?? item.result?.note}</span>
+            {item.result &&
+              item.result.dpi < 85 &&
+              item.result.codec !== 'vector-preserved' &&
+              item.result.colorMode !== 'crisp-bw' &&
+              onRecompressCrispBw && (
+                <button
+                  type="button"
+                  onClick={onRecompressCrispBw}
+                  className="rounded-md bg-[#111827] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1D4ED8] whitespace-nowrap"
+                >
+                  Re-compress in Crisp B&amp;W
+                </button>
+              )}
+          </div>
+        )}
+      </div>
+
+      {/* Prominent Live Progress Bar / Output Not Ready Awareness Panel */}
+      <CompressionProgressBanner
+        item={item}
+        settings={settings}
+        targetLabel={targetLabel}
+        canCompress={canCompress}
+        onCompressActive={onCompressActive}
+      />
+
+      {/* Visual Legibility Inspector */}
+      <div className="rounded-xl border border-[#E4E7EC] bg-white">
+        {/* Inspector Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEEF2] px-4 py-2.5">
+          {/* View Mode Switcher */}
+          <div
+            role="group"
+            aria-label="Comparison view mode"
+            className="flex items-center gap-1 rounded-lg bg-[#F1F3F6] p-1"
+          >
+            {(
+              [
+                { id: 'split', label: 'Split Compare' },
+                { id: 'side-by-side', label: 'Side by Side' },
+                { id: 'output', label: 'Output Only' },
+              ] as const
+            ).map((mode) => {
+              const active = viewMode === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  disabled={!hasResult && mode.id !== 'split'}
+                  onClick={() => setViewMode(mode.id)}
+                  aria-pressed={active}
+                  className={`min-h-[32px] rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                    active
+                      ? 'bg-white text-[#111827] shadow-xs'
+                      : 'text-[#4B5563] hover:text-[#111827]'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Output technical readouts (unboxed quiet metadata) */}
+          {item.result && (
+            <div className="hidden items-center gap-2 font-mono text-xs text-[#6B7280] tabular-nums xl:flex">
+              <span>{item.result.codecLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {item.result.codec === 'vector-preserved'
+                  ? 'Vector ∞ DPI'
+                  : `${item.result.dpi} DPI`}
+              </span>
+              {item.result.outputPixels && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {item.result.outputPixels.width}×{item.result.outputPixels.height} px
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Zoom + Pagination */}
+          <div className="flex items-center gap-3">
+            <div
+              role="group"
+              aria-label="Preview zoom"
+              className="flex items-center gap-0.5 rounded-lg bg-[#F1F3F6] p-0.5"
+            >
+              {(['fit', '100', '150'] as const).map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  onClick={() => setZoom(level)}
+                  aria-pressed={zoom === level}
+                  className={`min-h-[30px] rounded-md px-2 font-mono text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                    zoom === level
+                      ? 'bg-white text-[#111827] shadow-xs'
+                      : 'text-[#4B5563] hover:text-[#111827]'
+                  }`}
+                >
+                  {level === 'fit' ? 'Fit' : `${level}%`}
+                </button>
+              ))}
+            </div>
+
+            {item.pageCount > 1 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+                  disabled={safePageIndex === 0}
+                  aria-label="Previous page"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E4E7EC] bg-white text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <span className="font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
+                  Page {safePageIndex + 1} / {item.pageCount}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPageIndex((p) => Math.min(item.pageCount - 1, p + 1))
+                  }
+                  disabled={safePageIndex >= item.pageCount - 1}
+                  aria-label="Next page"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E4E7EC] bg-white text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Viewport Canvas Area */}
+        <div className="overflow-auto bg-[#EEF0F4] p-4 sm:p-6">
+          {!hasResult ? (
+            <div className="mx-auto flex flex-col items-center">
+              <div className="mb-2 flex w-full max-w-[660px] items-center justify-between text-xs text-[#4B5563]">
+                <span>
+                  {isCompressing
+                    ? `Original preview (generating ≤ ${targetLabel} output · ${progressPercent}%)`
+                    : `Original scan preview · Page ${safePageIndex + 1} (uncompressed)`}
+                </span>
+                <span className="font-mono tabular-nums">
+                  {formatBytes(item.originalSize)}
+                </span>
+              </div>
+              <div
+                className={`relative ${imageWidthClass} overflow-hidden rounded-md border border-[#D0D5DD] bg-white shadow-xs`}
+              >
+                {originalSrc && (
+                  <img
+                    src={originalSrc}
+                    alt={`Original scan page ${safePageIndex + 1}`}
+                    className={`block h-auto w-full select-none transition-opacity duration-200 ${
+                      isCompressing ? 'opacity-65' : 'opacity-100'
+                    }`}
+                    draggable={false}
+                  />
+                )}
+              </div>
+            </div>
+          ) : viewMode === 'split' ? (
+            <div className="mx-auto flex flex-col items-center gap-3">
+              <div className="flex w-full max-w-[660px] items-center justify-between text-xs text-[#4B5563]">
+                <span>Left: Original ({formatBytes(item.originalSize)})</span>
+                <span>
+                  Right: Compressed ({formatBytes(item.result!.byteLength)})
+                </span>
+              </div>
+
+              <div
+                ref={splitBoxRef}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                className={`relative ${imageWidthClass} cursor-ew-resize select-none overflow-hidden rounded-md border border-[#D0D5DD] bg-white shadow-xs`}
+              >
+                {/* Base layer: Compressed output */}
+                <img
+                  src={compressedSrc}
+                  alt={`Compressed output page ${safePageIndex + 1}`}
+                  className="block h-auto w-full"
+                  draggable={false}
+                />
+
+                {/* Clipped overlay: Original scan */}
+                <img
+                  src={originalSrc}
+                  alt={`Original scan page ${safePageIndex + 1}`}
+                  className="pointer-events-none absolute inset-0 block h-full w-full object-cover"
+                  style={{
+                    clipPath: `inset(0 ${100 - splitPercent}% 0 0)`,
+                  }}
+                  draggable={false}
+                />
+
+                {/* Vertical split hairline & handle */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 w-0.5 bg-[#1D4ED8]"
+                  style={{ left: `${splitPercent}%` }}
+                >
+                  <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#1D4ED8] px-1.5 py-2 text-[10px] font-semibold text-white shadow-sm">
+                    ⇆
+                  </div>
+                </div>
+              </div>
+
+              {/* Accessible keyboard slider for split position */}
+              <div className="flex w-full max-w-[660px] items-center gap-3">
+                <label
+                  htmlFor="split-compare-slider"
+                  className="text-xs text-[#4B5563] whitespace-nowrap"
+                >
+                  Compare divider
+                </label>
+                <input
+                  id="split-compare-slider"
+                  type="range"
+                  min={4}
+                  max={96}
+                  value={splitPercent}
+                  onChange={(e) => setSplitPercent(Number(e.target.value))}
+                  className="h-1.5 w-full cursor-pointer accent-[#1D4ED8]"
+                />
+                <span className="w-10 text-right font-mono text-xs text-[#6B7280] tabular-nums">
+                  {splitPercent}%
+                </span>
+              </div>
+            </div>
+          ) : viewMode === 'side-by-side' ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs text-[#4B5563]">
+                  <span className="font-medium text-[#111827]">Original scan</span>
+                  <span className="font-mono tabular-nums">
+                    {formatBytes(item.originalSize)}
+                  </span>
+                </div>
+                <div className="overflow-hidden rounded-md border border-[#D0D5DD] bg-white shadow-xs">
+                  <img
+                    src={originalSrc}
+                    alt={`Original scan page ${safePageIndex + 1}`}
+                    className="block h-auto w-full"
+                    draggable={false}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs text-[#4B5563]">
+                  <span className="font-medium text-[#111827]">Compressed output</span>
+                  <span className="font-mono text-[#16A34A] tabular-nums">
+                    {formatBytes(item.result!.byteLength)} · {item.result!.dpi} DPI
+                  </span>
+                </div>
+                <div className="overflow-hidden rounded-md border border-[#D0D5DD] bg-white shadow-xs">
+                  <img
+                    src={compressedSrc}
+                    alt={`Compressed output page ${safePageIndex + 1}`}
+                    className="block h-auto w-full"
+                    draggable={false}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="mx-auto flex flex-col items-center">
+              <div className="mb-2 flex w-full max-w-[660px] items-center justify-between text-xs text-[#4B5563]">
+                <span>Compressed output · Page {safePageIndex + 1}</span>
+                <span className="font-mono text-[#16A34A] tabular-nums">
+                  {formatBytes(item.result!.byteLength)} ·{' '}
+                  {item.result!.codec === 'vector-preserved'
+                    ? 'Vector ∞ DPI'
+                    : `${item.result!.dpi} DPI`}{' '}
+                  ·{' '}
+                  {item.result!.codec === 'sharpened-jpeg'
+                    ? `Q ${Math.round(item.result!.quality * 100)}%`
+                    : item.result!.codecLabel}
+                </span>
+              </div>
+              <div
+                className={`${imageWidthClass} overflow-hidden rounded-md border border-[#D0D5DD] bg-white shadow-xs`}
+              >
+                <img
+                  src={compressedSrc}
+                  alt={`Compressed output page ${safePageIndex + 1}`}
+                  className="block h-auto w-full"
+                  draggable={false}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

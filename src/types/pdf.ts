@@ -1,0 +1,98 @@
+export type SizeUnit = 'KB' | 'MB';
+
+export type ScanColorMode = 'auto' | 'color' | 'grayscale' | 'crisp-bw';
+
+export type CompressionPriority = 'balanced' | 'sharp-text' | 'smooth-photos';
+
+export type OutputCodec =
+  | 'vector-preserved'
+  | 'ccitt-g4-1bit'
+  | 'flate-2bit-gray'
+  | 'indexed-16-color'
+  | 'sharpened-jpeg'
+  | 'original-lossless';
+
+export type InspectorMode = 'split' | 'side-by-side' | 'output';
+
+export type ActiveNavSection = 'product' | 'workspace' | 'queue' | 'presets' | 'guide';
+
+export type CompressionStage = 'inspect' | 'render' | 'solve' | 'finalize';
+
+export interface CompressionProgressState {
+  stage: CompressionStage;
+  ratio: number;
+  message: string;
+  passCount?: number;
+  bestFitBytes?: number;
+  currentDpi?: number;
+  startedAt: number;
+}
+
+export interface CompressionSettings {
+  targetValue: string;
+  targetUnit: SizeUnit;
+  colorMode: ScanColorMode;
+  priority: CompressionPriority;
+}
+
+export interface SolverPassLog {
+  pass: number;
+  dpi: number;
+  quality: number;
+  bytes: number;
+  fits: boolean;
+  codecLabel?: string;
+}
+
+export interface PageDimensions {
+  widthPt: number;
+  heightPt: number;
+}
+
+export interface CompressedResult {
+  pdfBytes: Uint8Array;
+  byteLength: number;
+  targetBytes: number;
+  hitTarget: boolean;
+  dpi: number;
+  quality: number;
+  colorMode: ScanColorMode;
+  priority: CompressionPriority;
+  codec: OutputCodec;
+  codecLabel: string;
+  outputPixels?: { width: number; height: number };
+  passes: SolverPassLog[];
+  durationMs: number;
+  compressedPageDataUrls: string[];
+  note?: string;
+}
+
+export type QueueItemStatus = 'ready' | 'compressing' | 'done' | 'error';
+
+export interface PdfQueueItem {
+  id: string;
+  name: string;
+  originalBytes: Uint8Array;
+  originalSize: number;
+  pageCount: number;
+  hasNativeText: boolean;
+  pageDimensions: PageDimensions[];
+  originalPageDataUrls: string[];
+  status: QueueItemStatus;
+  progressMessage?: string;
+  progressRatio?: number;
+  progressState?: CompressionProgressState;
+  errorMessage?: string;
+  result?: CompressedResult;
+}
+
+export interface PortalPreset {
+  id: string;
+  title: string;
+  organizationContext: string;
+  targetValue: string;
+  targetUnit: SizeUnit;
+  colorMode: ScanColorMode;
+  priority: CompressionPriority;
+  description: string;
+}

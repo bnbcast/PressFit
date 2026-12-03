@@ -1,0 +1,6 @@
+{
+  "name": "PressFit",
+  "description": "Precision browser-based PDF compressor that fits scanned image PDFs into exact target file sizes like 200 KB or 100 KB.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
