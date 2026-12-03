@@ -22,7 +22,6 @@ export type ActiveNavSection =
   | 'editor'
   | 'tools'
   | 'queue'
-  | 'presets'
   | 'guide';
 
 export type PdfToolId =
@@ -87,6 +86,15 @@ export interface CompressedResult {
 
 export type QueueItemStatus = 'ready' | 'compressing' | 'done' | 'error';
 
+export type SessionRetention = 'off' | '1d' | '1w';
+
+export interface WorkspaceFolder {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt?: number;
+}
+
 export interface PdfQueueItem {
   id: string;
   name: string;
@@ -97,6 +105,13 @@ export interface PdfQueueItem {
   pageDimensions: PageDimensions[];
   originalPageDataUrls: string[];
   status: QueueItemStatus;
+  folderId?: string | null;
+  addedAt?: number;
+  lastModifiedAt?: number;
+  lastEditedAt?: number;
+  lastCompressedAt?: number;
+  lastActionLabel?: string;
+  fileKey?: string;
   progressMessage?: string;
   progressRatio?: number;
   progressState?: CompressionProgressState;

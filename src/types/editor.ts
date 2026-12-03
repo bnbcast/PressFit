@@ -45,6 +45,7 @@ export interface DetectedPdfTextRun {
   color?: string;
   backgroundColor?: string;
   detectedFontName?: string;
+  loadedFontFaceName?: string;
 }
 
 export interface DetectedPdfMediaItem {
@@ -75,6 +76,9 @@ export interface ReplaceTextAnnotation {
   text: string;
   fontSizePt: number;
   fontFamily: PdfFontFamily;
+  detectedFontName?: string;
+  loadedFontFaceName?: string;
+  letterSpacingEm?: number;
   bold: boolean;
   italic: boolean;
   underline: boolean;
@@ -93,6 +97,9 @@ export interface AddTextAnnotation {
   text: string;
   fontSizePt: number;
   fontFamily: PdfFontFamily;
+  detectedFontName?: string;
+  loadedFontFaceName?: string;
+  letterSpacingEm?: number;
   bold: boolean;
   italic: boolean;
   underline: boolean;
@@ -198,3 +205,50 @@ export interface PdfSearchMatch {
   previewText: string;
   count: number;
 }
+
+export interface PdfDetailedSearchMatch {
+  id: string;
+  pageIndex: number;
+  source: 'native-run' | 'annotation';
+  targetId: string;
+  occurrenceIndex: number;
+  charStart: number;
+  charEnd: number;
+  fullText: string;
+  matchText: string;
+  xPt: number;
+  yPt: number;
+  widthPt: number;
+  heightPt: number;
+  highlightXPt: number;
+  highlightYPt: number;
+  highlightWidthPt: number;
+  highlightHeightPt: number;
+}
+
+export interface FileHistoryCommitStats {
+  added: number;
+  modified: number;
+  removed: number;
+  totalEdits: number;
+}
+
+export interface FileHistoryCommit {
+  id: string;
+  parentId: string | null;
+  message: string;
+  timestamp: number;
+  annotations: PdfPageAnnotation[];
+  activePageIndex: number;
+  isAuto?: boolean;
+  stats: FileHistoryCommitStats;
+}
+
+export interface FileEditHistoryRecord {
+  fileKey: string;
+  filename: string;
+  headCommitId: string | null;
+  commits: FileHistoryCommit[];
+  updatedAt: number;
+}
+

@@ -1,5 +1,5 @@
-const LEGACY_TITLE = 'PressFit — Exact Target-Size PDF Compressor';
-const APP_TITLE = 'PressFit PDF Compressor';
+const LEGACY_TITLE = 'PressDocumentFit — Exact Target-Size PDF Compressor';
+const APP_TITLE = 'PressDocumentFit PDF Compressor';
 const titleDescriptor = Object.getOwnPropertyDescriptor(Document.prototype, 'title');
 
 if (titleDescriptor?.get && titleDescriptor.set) {

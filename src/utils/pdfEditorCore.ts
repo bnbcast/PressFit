@@ -9,10 +9,12 @@ import {
   type RGB,
 } from 'pdf-lib';
 import type {
+  AddTextAnnotation,
   DetectedPdfTextRun,
   EditorShapeKind,
   ImageAnnotation,
   PageSetupConfig,
+  PdfDetailedSearchMatch,
   PdfFontFamily,
   PdfPageAnnotation,
   PdfSearchMatch,
@@ -22,6 +24,7 @@ import type {
   TiptapJsonNode,
   TiptapMark,
 } from '../types/editor';
+import { parseListPrefix } from './listContinuation';
 
 export const DEFAULT_PAGE_SETUP: PageSetupConfig = {
   size: 'a4',
@@ -493,8 +496,8 @@ export async function compileRichDocToPdf(
   setup: PageSetupConfig = DEFAULT_PAGE_SETUP
 ): Promise<CompiledRichDocResult> {
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setCreator('PressFit PDF Editor');
-  pdfDoc.setProducer('PressFit Browser-Local Vector Engine');
+  pdfDoc.setCreator('PressDocumentFit PDF Editor');
+  pdfDoc.setProducer('PressDocumentFit Browser-Local Vector Engine');
   pdfDoc.setCreationDate(new Date());
 
   const registry = await embedFontRegistry(pdfDoc);
@@ -1038,8 +1041,8 @@ export async function wrapImageBytesAsPdf(
   mime: 'png' | 'jpeg'
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setCreator('PressFit PDF Editor');
-  pdfDoc.setProducer('PressFit Browser-Local Engine');
+  pdfDoc.setCreator('PressDocumentFit PDF Editor');
+  pdfDoc.setProducer('PressDocumentFit Browser-Local Engine');
   const embedded =
     mime === 'png'
       ? await pdfDoc.embedPng(imageBytes)
@@ -1351,7 +1354,9 @@ export async function applyAnnotationsToPdf(
       const font = pickFont(registry, annot.fontFamily, annot.bold, annot.italic);
       const color = parseHexColorRgb(annot.color, '#111827');
       const cleanLines = sanitizePdfText(annot.text).split('\n');
-      const lineStep = annot.fontSizePt * 1.25;
+      const isMultiLineOrList =
+        cleanLines.length > 1 || Boolean(parseListPrefix(annot.text));
+      const lineStep = annot.fontSizePt * (isMultiLineOrList ? 1.48 : 1.18);
       let yTop = annot.yPt;
 
       for (const rawLine of cleanLines) {
@@ -1419,11 +1424,17 @@ export async function applyAnnotationsToPdf(
     }
 
     if (annot.type === 'add-text') {
+      if (!annot.text.trim() && !annot.backgroundColor) {
+        continue;
+      }
       const font = pickFont(registry, annot.fontFamily, annot.bold, annot.italic);
       const color = parseHexColorRgb(annot.color, '#111827');
-      const lineStep = annot.fontSizePt * 1.3;
+      const splitLines = sanitizePdfText(annot.text).split('\n');
+      const isMultiLineOrList =
+        splitLines.length > 1 || Boolean(parseListPrefix(annot.text));
+      const lineStep = annot.fontSizePt * (isMultiLineOrList ? 1.48 : 1.3);
       const wrappedLines: string[] = [];
-      for (const rawLine of sanitizePdfText(annot.text).split('\n')) {
+      for (const rawLine of splitLines) {
         const wrapped = wrapInlineRuns(
           [
             {
@@ -1557,6 +1568,141 @@ export function findMatchesInPdfText(
   }
 
   return matches.sort((a, b) => a.pageIndex - b.pageIndex);
+}
+
+/**
+ * Enumerates every individual match occurrence across all PDF pages (both native runs
+ * and editable annotations) in natural reading order for Google Docs-style Find/Replace.
+ */
+export function findDetailedOccurrencesInPdfText(
+  runs: DetectedPdfTextRun[],
+  annotations: PdfPageAnnotation[],
+  query: string,
+  caseSensitive = false
+): PdfDetailedSearchMatch[] {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const regex = new RegExp(escapeRegExp(trimmed), caseSensitive ? 'g' : 'gi');
+  const replacedRunIds = new Set(
+    annotations
+      .filter(
+        (a): a is ReplaceTextAnnotation =>
+          a.type === 'replace-text' && Boolean(a.originalRunId)
+      )
+      .map((a) => a.originalRunId!)
+  );
+
+  const results: PdfDetailedSearchMatch[] = [];
+
+  for (const run of runs) {
+    if (replacedRunIds.has(run.id)) continue;
+    regex.lastIndex = 0;
+    const totalLen = Math.max(1, run.text.length);
+    let m: RegExpExecArray | null;
+    let occIdx = 0;
+    while ((m = regex.exec(run.text)) !== null) {
+      const charStart = m.index;
+      const matchText = m[0];
+      const charEnd = charStart + matchText.length;
+      const startRatio = charStart / totalLen;
+      const spanRatio = Math.max(0.04, matchText.length / totalLen);
+      results.push({
+        id: `occ-run-${run.id}-${occIdx}`,
+        pageIndex: run.pageIndex,
+        source: 'native-run',
+        targetId: run.id,
+        occurrenceIndex: occIdx,
+        charStart,
+        charEnd,
+        fullText: run.text,
+        matchText,
+        xPt: run.xPt,
+        yPt: run.yPt,
+        widthPt: run.widthPt,
+        heightPt: run.heightPt,
+        highlightXPt: run.xPt + run.widthPt * startRatio,
+        highlightYPt: run.yPt,
+        highlightWidthPt: Math.max(8, run.widthPt * spanRatio),
+        highlightHeightPt: Math.max(run.heightPt, run.fontSizePt * 1.15),
+      });
+      occIdx += 1;
+      if (matchText.length === 0) break;
+    }
+  }
+
+  for (const annot of annotations) {
+    if (annot.type !== 'replace-text' && annot.type !== 'add-text') continue;
+    const typed = annot as ReplaceTextAnnotation | AddTextAnnotation;
+    if (!typed.text) continue;
+    regex.lastIndex = 0;
+    const lines = typed.text.split('\n');
+    const isMultiLine = lines.length > 1 || Boolean(parseListPrefix(typed.text));
+    const lineH = typed.fontSizePt * (isMultiLine ? 1.48 : 1.15);
+
+    let m: RegExpExecArray | null;
+    let occIdx = 0;
+    while ((m = regex.exec(typed.text)) !== null) {
+      const charStart = m.index;
+      const matchText = m[0];
+      const charEnd = charStart + matchText.length;
+
+      // Locate which visual line this match falls on and its relative X offset
+      const beforeText = typed.text.slice(0, charStart);
+      const lineIdx = beforeText.split('\n').length - 1;
+      const lineStart = beforeText.lastIndexOf('\n') + 1;
+      const currentLineText = lines[lineIdx] ?? typed.text;
+      const lineLen = Math.max(1, currentLineText.length);
+      const colStart = Math.max(0, charStart - lineStart);
+      const estCharW = typed.fontSizePt * 0.54;
+      const estLineW = Math.min(typed.widthPt, Math.max(24, lineLen * estCharW));
+      const startRatio = Math.min(0.95, colStart / lineLen);
+      const spanRatio = Math.max(0.05, Math.min(1 - startRatio, matchText.length / lineLen));
+
+      results.push({
+        id: `occ-annot-${typed.id}-${occIdx}`,
+        pageIndex: typed.pageIndex,
+        source: 'annotation',
+        targetId: typed.id,
+        occurrenceIndex: occIdx,
+        charStart,
+        charEnd,
+        fullText: typed.text,
+        matchText,
+        xPt: typed.xPt,
+        yPt: typed.yPt,
+        widthPt: typed.widthPt,
+        heightPt: Math.max(lineH, lines.length * lineH),
+        highlightXPt: typed.xPt + estLineW * startRatio,
+        highlightYPt: typed.yPt + lineIdx * lineH,
+        highlightWidthPt: Math.max(8, estLineW * spanRatio),
+        highlightHeightPt: Math.max(12, typed.fontSizePt * 1.2),
+      });
+      occIdx += 1;
+      if (matchText.length === 0) break;
+    }
+  }
+
+  return results.sort((a, b) => {
+    if (a.pageIndex !== b.pageIndex) return a.pageIndex - b.pageIndex;
+    if (Math.abs(a.highlightYPt - b.highlightYPt) > 4) {
+      return a.highlightYPt - b.highlightYPt;
+    }
+    if (Math.abs(a.highlightXPt - b.highlightXPt) > 2) {
+      return a.highlightXPt - b.highlightXPt;
+    }
+    return a.charStart - b.charStart;
+  });
+}
+
+export function replaceSingleOccurrenceInText(
+  text: string,
+  charStart: number,
+  charEnd: number,
+  replacement: string
+): string {
+  const safeStart = Math.max(0, Math.min(text.length, charStart));
+  const safeEnd = Math.max(safeStart, Math.min(text.length, charEnd));
+  return text.slice(0, safeStart) + replacement + text.slice(safeEnd);
 }
 
 export function replaceAllInPdfPages(

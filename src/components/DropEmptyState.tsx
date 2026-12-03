@@ -182,7 +182,7 @@ export function DropEmptyState({
             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE] whitespace-nowrap"
           >
             <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>PDF Text Editor</span>
+            <span>PDF Editor</span>
           </button>
           {QUICK_TOOL_LINKS.map((tool) => {
             const Icon = tool.icon;
@@ -208,7 +208,7 @@ export function DropEmptyState({
             01. Exact byte budgeting
           </h2>
           <p className="mt-1.5 text-xs leading-relaxed text-[#4B5563]">
-            Instead of guessing a quality slider, PressFit binary-searches DPI resolution
+            Instead of guessing a quality slider, PressDocumentFit binary-searches DPI resolution
             and encoding modes against the real PDF output until it fits under your KB
             limit.
           </p>

@@ -284,7 +284,7 @@ export function PdfToolsHubView({
           >
             <span className="inline-flex items-center gap-1.5">
               <FilePenLine className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
-              <span>PDF Text Editor</span>
+              <span>PDF Editor</span>
             </span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

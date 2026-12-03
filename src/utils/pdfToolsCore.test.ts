@@ -163,8 +163,8 @@ test('readPdfMetadata and updateOrStripPdfMetadata edit and strip metadata clean
     author: 'Operations Desk',
     subject: '2026 Return',
     keywords: 'tax, filing',
-    creator: 'PressFit',
-    producer: 'PressFit',
+    creator: 'PressDocumentFit',
+    producer: 'PressDocumentFit',
   });
   const afterUpdate = await readPdfMetadata(updated.bytes);
   assert.equal(afterUpdate.metadata.title, 'Clean Filing');

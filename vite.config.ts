@@ -6,9 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    // The site is served from https://bnbcast.github.io/PressFit/ on GitHub Pages.
-    // Set the base path so built JS, CSS, and other assets resolve under /PressFit/.
-    base: '/PressFit/',
+    base: '/',
     plugins: [
       react(),
       tailwindcss(),
@@ -36,7 +34,36 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (
+              id.includes('/react/') ||
+              id.includes('/react-dom/') ||
+              id.includes('/scheduler/')
+            ) {
+              return 'react-vendor';
+            }
+            if (id.includes('/pdf-lib/')) {
+              return 'pdf-lib-vendor';
+            }
+            if (id.includes('/pdfjs-dist/')) {
+              return 'pdfjs-vendor';
+            }
+            if (id.includes('/lucide-react/')) {
+              return 'icons-vendor';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
+      host: '0.0.0.0',
+      port: 3000,
+      allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

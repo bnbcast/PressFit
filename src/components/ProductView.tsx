@@ -17,12 +17,12 @@ import type {
   ScanColorMode,
   SizeUnit,
 } from '../types/pdf';
+import { BrandMark } from './BrandMark';
 import { PDF_TOOL_CATALOG } from './PdfToolsHubView';
 
 interface ProductViewProps {
   onOpenWorkspace: () => void;
   onOpenEditor: () => void;
-  onOpenPresets: () => void;
   onOpenGuide: () => void;
   onApplyPreset: (preset: PortalPreset) => void;
   onLaunchWithSettings: (next: CompressionSettings) => void;
@@ -158,9 +158,9 @@ interface FaqItem {
 
 const FAQ_ITEMS: FaqItem[] = [
   {
-    question: 'Why does PressFit stay legible at 100 KB or 200 KB when other compressors blur text?',
+    question: 'Why does PressDocumentFit stay legible at 100 KB or 200 KB when other compressors blur text?',
     answer:
-      'Generic compressors lower JPEG quality across the whole page, which creates blocky artifacts around small fonts and erases faint table borders. PressFit detects document structure and automatically routes text-heavy scans to 1-bit ITU-T T.6 CCITT Group 4, 2-bit anti-aliased grayscale, or 16-color indexed codecs so it can afford much higher DPI inside the same byte ceiling.',
+      'Generic compressors lower JPEG quality across the whole page, which creates blocky artifacts around small fonts and erases faint table borders. PressDocumentFit detects document structure and automatically routes text-heavy scans to 1-bit ITU-T T.6 CCITT Group 4, 2-bit anti-aliased grayscale, or 16-color indexed codecs so it can afford much higher DPI inside the same byte ceiling.',
   },
   {
     question: 'Will thin light-gray table lines and shaded headers survive compression?',
@@ -175,7 +175,7 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'What happens if a very long color scan cannot physically fit inside 100 KB?',
     answer:
-      'PressFit never silently breaks your file or leaves you guessing. If the target falls below the physical floor of the selected color mode, it delivers the smallest readable file it reached, flags the exact byte count clearly, and offers a one-click re-compression into Crisp B&W (CCITT G4) to fit under the cap.',
+      'PressDocumentFit never silently breaks your file or leaves you guessing. If the target falls below the physical floor of the selected color mode, it delivers the smallest readable file it reached, flags the exact byte count clearly, and offers a one-click re-compression into Crisp B&W (CCITT G4) to fit under the cap.',
   },
   {
     question: 'Can I normalize multiple scanned PDFs to the same portal size cap at once?',
@@ -202,7 +202,6 @@ const DOC_KINDS: Array<{ id: DocKind; label: string }> = [
 export function ProductView({
   onOpenWorkspace,
   onOpenEditor,
-  onOpenPresets,
   onOpenGuide,
   onApplyPreset,
   onLaunchWithSettings,
@@ -310,6 +309,13 @@ export function ProductView({
           {/* Left Focal Narrative */}
           <div className="flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-7 sm:p-10">
             <div className="space-y-5">
+              <div className="flex items-center gap-2.5">
+                <BrandMark className="h-7 w-7 shrink-0" />
+                <span className="font-display text-lg font-bold tracking-tight text-[#111827]">
+                  PressDocumentFit
+                </span>
+              </div>
+
               <p className="text-xs font-medium text-[#4B5563]">
                 Browser-local PDF compression · Strict KB ceiling solver · Zero server uploads
               </p>
@@ -322,7 +328,7 @@ export function ProductView({
               </h1>
 
               <p className="max-w-xl text-sm leading-relaxed text-[#4B5563] sm:text-base">
-                PressFit shrinks multi-megabyte scanned PDFs to strict submission caps like
+                PressDocumentFit shrinks multi-megabyte scanned PDFs to strict submission caps like
                 200 KB or 100 KB. Instead of blind quality sliders that blur fine print and
                 erase table grids, its binary-search engine picks the sharpest codec and
                 highest readable DPI that fits your exact byte budget.
@@ -341,10 +347,11 @@ export function ProductView({
 
               <button
                 type="button"
-                onClick={onOpenPresets}
+                onClick={onOpenEditor}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D0D5DD] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] transition-colors duration-150 hover:bg-[#F3F4F6] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
-                <span>Browse Portal Presets</span>
+                <FilePenLine className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+                <span>Open PDF Editor</span>
               </button>
             </div>
           </div>
@@ -410,7 +417,7 @@ export function ProductView({
 
               <div className="rounded-lg border border-[#BFDBFE] bg-[#EFF6FF]/40 p-3.5">
                 <div className="flex items-baseline justify-between text-[11px] text-[#1E3A8A]">
-                  <span>PressFit</span>
+                  <span>PressDocumentFit</span>
                   <span className="font-mono font-semibold text-[#16A34A] tabular-nums">
                     152.7 KB
                   </span>
@@ -521,7 +528,7 @@ export function ProductView({
               01. Exact-byte binary search, not guesswork sliders
             </h3>
             <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-[#4B5563]">
-              Enter any target limit—100 KB, 200 KB, 350 KB, or 1.5 MB—and PressFit runs a
+              Enter any target limit—100 KB, 200 KB, 350 KB, or 1.5 MB—and PressDocumentFit runs a
               binary search over a 21-step DPI ladder and codec pipeline against the actual
               assembled PDF bytes. Every pass reports its exact DPI and output size in real
               time until the highest readable resolution fits cleanly under your cap.
@@ -556,7 +563,7 @@ export function ProductView({
             </h3>
             <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-[#4B5563]">
               When a PDF contains selectable vector typography alongside heavy embedded charts
-              or photos, PressFit preserves the vector text layer at infinite sharpness and
+              or photos, PressDocumentFit preserves the vector text layer at infinite sharpness and
               recompresses only the image streams—eliminating unnecessary rasterization and
               bloat.
             </p>
@@ -624,10 +631,10 @@ export function ProductView({
                 />
               </div>
               <h3 className="mt-3 font-display text-sm font-semibold text-[#111827]">
-                PDF Text Editor
+                PDF Editor
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
-                Google Docs writer &amp; in-place PDF edits
+                Edit PDF text, images &amp; pages in-place
               </p>
             </div>
           </button>
@@ -671,7 +678,7 @@ export function ProductView({
             Plan your target ceiling before uploading
           </h2>
           <p className="mt-1.5 text-sm text-[#4B5563]">
-            Preview how PressFit budgets bytes per page and selects a codec for your document
+            Preview how PressDocumentFit budgets bytes per page and selects a codec for your document
             profile, then launch the Workspace pre-configured.
           </p>
         </div>
@@ -835,10 +842,10 @@ export function ProductView({
           </div>
           <button
             type="button"
-            onClick={onOpenPresets}
+            onClick={onOpenWorkspace}
             className="text-sm font-medium text-[#1D4ED8] hover:underline whitespace-nowrap"
           >
-            View all portal presets
+            Open Compressor
           </button>
         </div>
 
@@ -987,7 +994,7 @@ export function ProductView({
           </div>
           <p className="mt-3 text-sm leading-relaxed text-[#4B5563]">
             Tax statements, passports, contracts, and medical records should never be uploaded
-            to third-party conversion servers. PressFit executes PDF rasterization, adaptive
+            to third-party conversion servers. PressDocumentFit executes PDF rasterization, adaptive
             binarization, ITU-T T.6 CCITT Group 4 encoding, and final PDF object-stream
             assembly exclusively inside your local browser memory.
           </p>
@@ -1016,7 +1023,7 @@ export function ProductView({
           </div>
           <p className="mt-3 text-sm leading-relaxed text-[#4B5563]">
             Strict government and banking portals often reject malformed or non-standard PDFs.
-            PressFit preserves exact original A4, US Letter, and mixed page orientations while
+            PressDocumentFit preserves exact original A4, US Letter, and mixed page orientations while
             stripping redundant scanner metadata to output clean, universally readable PDF 1.7
             files.
           </p>

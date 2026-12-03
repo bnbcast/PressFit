@@ -227,6 +227,7 @@ interface ToolResultBannerProps {
   detailText: string;
   onDownload: () => void;
   onSendToCompressor: () => void;
+  onSaveToSession?: () => void;
   isSendingToCompressor?: boolean;
 }
 
@@ -236,6 +237,7 @@ export function ToolResultBanner({
   detailText,
   onDownload,
   onSendToCompressor,
+  onSaveToSession,
   isSendingToCompressor = false,
 }: ToolResultBannerProps) {
   return (
@@ -262,6 +264,17 @@ export function ToolResultBanner({
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Download PDF</span>
         </button>
+
+        {onSaveToSession && (
+          <button
+            type="button"
+            onClick={onSaveToSession}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#16A34A] bg-white px-3.5 py-2 text-xs font-semibold text-[#15803D] transition-colors hover:bg-[#DCFCE7] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16A34A]"
+          >
+            <Files className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Save to Files</span>
+          </button>
+        )}
 
         <button
           type="button"

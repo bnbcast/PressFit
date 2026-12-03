@@ -49,7 +49,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 const PDFJS_WASM_URL =
   typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
     ? `${import.meta.env.BASE_URL}pdfjs-wasm/`
-    : '/PressFit/pdfjs-wasm/';
+    : '/pdfjs-wasm/';
 
 interface RenderedPage {
   canvas: HTMLCanvasElement;
@@ -280,10 +280,8 @@ async function renderPdfPagesAtDpi(
     });
 
     onPageRendered?.(pageNum, totalPages);
-    // Yield briefly every 2 pages so React paints live progress bars smoothly
-    if (pageNum % 2 === 0 || pageNum === totalPages) {
-      await yieldToMainThread();
-    }
+    // Yield after every page so uploads stream and paint smoothly without freezing the UI
+    await yieldToMainThread();
   }
 
   return pages;
@@ -580,8 +578,8 @@ async function encodeJpegPageBytes(
  */
 async function buildPdf1BitCrisp(pages: RenderedPage[]): Promise<EncodedRasterPayload> {
   const outDoc = await PDFDocument.create();
-  outDoc.setProducer('PressFit');
-  outDoc.setCreator('PressFit');
+  outDoc.setProducer('PressDocumentFit');
+  outDoc.setCreator('PressDocumentFit');
 
   const previewSources: Array<{ packed: Uint8Array; width: number; height: number }> = [];
   for (let i = 0; i < pages.length; i++) {
@@ -640,8 +638,8 @@ async function buildPdfSymbolFont(
  */
 async function buildPdf2BitGrayscale(pages: RenderedPage[]): Promise<EncodedRasterPayload> {
   const outDoc = await PDFDocument.create();
-  outDoc.setProducer('PressFit');
-  outDoc.setCreator('PressFit');
+  outDoc.setProducer('PressDocumentFit');
+  outDoc.setCreator('PressDocumentFit');
 
   const previewSources: Array<{ packed: Uint8Array; width: number; height: number }> = [];
   for (let i = 0; i < pages.length; i++) {
@@ -664,8 +662,8 @@ async function buildPdf2BitGrayscale(pages: RenderedPage[]): Promise<EncodedRast
  */
 async function buildPdfIndexed16Color(pages: RenderedPage[]): Promise<EncodedRasterPayload> {
   const outDoc = await PDFDocument.create();
-  outDoc.setProducer('PressFit');
-  outDoc.setCreator('PressFit');
+  outDoc.setProducer('PressDocumentFit');
+  outDoc.setCreator('PressDocumentFit');
 
   const previewSources: Array<{
     palette: Uint8Array;
@@ -703,8 +701,8 @@ async function buildPdfHybridSmart(
   photoJpegQuality: number
 ): Promise<EncodedRasterPayload> {
   const outDoc = await PDFDocument.create();
-  outDoc.setProducer('PressFit');
-  outDoc.setCreator('PressFit');
+  outDoc.setProducer('PressDocumentFit');
+  outDoc.setCreator('PressDocumentFit');
 
   const previewBuilders: Array<() => string> = [];
 
@@ -760,8 +758,8 @@ async function buildPdfSharpenedJpeg(
   paperCleanStrength: 'gentle' | 'standard' = 'standard'
 ): Promise<{ pdfBytes: Uint8Array; pageJpegs: Uint8Array[]; outputPixels?: { width: number; height: number } }> {
   const outDoc = await PDFDocument.create();
-  outDoc.setProducer('PressFit');
-  outDoc.setCreator('PressFit');
+  outDoc.setProducer('PressDocumentFit');
+  outDoc.setCreator('PressDocumentFit');
   const pageJpegs: Uint8Array[] = [];
 
   for (const p of pages) {
@@ -815,8 +813,8 @@ function stripNonEssentialPdfBloat(doc: PDFDocument): void {
   } catch {
     // Ignore read-only / malformed catalog structures
   }
-  doc.setProducer('PressFit');
-  doc.setCreator('PressFit');
+  doc.setProducer('PressDocumentFit');
+  doc.setCreator('PressDocumentFit');
 }
 
 /**
@@ -1050,7 +1048,7 @@ export async function inspectPdfBytes(
     }
     const hasNativeText = charCount >= 40;
 
-    const previewDpi = pageCount > 12 ? 96 : 112;
+    const previewDpi = pageCount > 8 ? 72 : 90;
     const rendered = await renderPdfPagesAtDpi(pdfDoc, previewDpi, (pageNum, total) => {
       onProgress?.(
         `Reading page ${pageNum} of ${total}…`,
@@ -1060,7 +1058,7 @@ export async function inspectPdfBytes(
     let originalPageDataUrls: string[];
     let pageDimensions: PageDimensions[];
     try {
-      originalPageDataUrls = rendered.map((p) => p.canvas.toDataURL('image/jpeg', 0.88));
+      originalPageDataUrls = rendered.map((p) => p.canvas.toDataURL('image/jpeg', 0.78));
       pageDimensions = rendered.map((p) => ({
         widthPt: p.widthPt,
         heightPt: p.heightPt,

@@ -778,7 +778,7 @@ export function DocsWriterEditor({
                       type="text"
                       value={pageSetup.footerText}
                       onChange={(e) => setPageSetup((s) => ({ ...s, footerText: e.target.value }))}
-                      placeholder="e.g. Prepared with PressFit"
+                      placeholder="e.g. Prepared with PressDocumentFit"
                       className="w-full rounded-lg border border-[#E4E7EC] px-2.5 py-1.5 text-xs text-[#111827] focus:border-[#1D4ED8] focus:outline-none"
                     />
                   </div>

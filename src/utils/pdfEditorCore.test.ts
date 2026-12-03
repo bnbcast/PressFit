@@ -7,8 +7,10 @@ import {
   convertExtractedLinesToTiptapDoc,
   DEFAULT_PAGE_SETUP,
   EDITOR_TEMPLATES,
+  findDetailedOccurrencesInPdfText,
   findMatchesInPdfText,
   replaceAllInPdfPages,
+  replaceSingleOccurrenceInText,
   sanitizePdfText,
   wrapImageBytesAsPdf,
 } from './pdfEditorCore';
@@ -113,7 +115,7 @@ test('compileRichDocToPdf generates valid multi-page vector PDF with mixed marks
 
   const compiled = await compileRichDocToPdf(doc, {
     ...DEFAULT_PAGE_SETUP,
-    headerText: 'PressFit Confidential',
+    headerText: 'PressDocumentFit Confidential',
     footerText: 'Internal Draft',
     showPageNumbers: true,
   });
@@ -234,16 +236,16 @@ test('findMatchesInPdfText and replaceAllInPdfPages work across native runs and 
   assert.equal(found[0].count, 2);
   assert.equal(found[1].count, 1);
 
-  const replaced = replaceAllInPdfPages(runs, [], 'acme', 'PressFit', false);
+  const replaced = replaceAllInPdfPages(runs, [], 'acme', 'PressDocumentFit', false);
   assert.equal(replaced.replacementsCount, 3);
   assert.equal(replaced.annotations.length, 2);
   assert.equal(
     (replaced.annotations[0] as Extract<PdfPageAnnotation, { type: 'replace-text' }>).text,
-    'PressFit Corp Agreement with PressFit'
+    'PressDocumentFit Corp Agreement with PressDocumentFit'
   );
   assert.equal(
     (replaced.annotations[1] as Extract<PdfPageAnnotation, { type: 'replace-text' }>).text,
-    'Signed by PressFit representative'
+    'Signed by PressDocumentFit representative'
   );
 });
 
@@ -443,4 +445,61 @@ test('replaceAllInPdfPages preserves detected bold, italic, ink color, and backg
     )
   );
 });
+
+test('findDetailedOccurrencesInPdfText enumerates multiple occurrences per line in reading order and replaceSingleOccurrenceInText targets exact slice', () => {
+  const runs: DetectedPdfTextRun[] = [
+    {
+      id: 'p1-top',
+      pageIndex: 1,
+      xPt: 60,
+      yPt: 80,
+      widthPt: 200,
+      heightPt: 14,
+      text: 'Page 2 clause mentions Portal.',
+      fontSizePt: 11,
+      fontFamily: 'helvetica',
+    },
+    {
+      id: 'p0-bottom',
+      pageIndex: 0,
+      xPt: 60,
+      yPt: 220,
+      widthPt: 240,
+      heightPt: 14,
+      text: 'Submit to Portal then verify Portal confirmation.',
+      fontSizePt: 11,
+      fontFamily: 'helvetica',
+    },
+    {
+      id: 'p0-top',
+      pageIndex: 0,
+      xPt: 60,
+      yPt: 60,
+      widthPt: 160,
+      heightPt: 14,
+      text: 'Portal Instructions',
+      fontSizePt: 14,
+      fontFamily: 'helvetica',
+    },
+  ];
+
+  const detailed = findDetailedOccurrencesInPdfText(runs, [], 'portal', false);
+  assert.equal(detailed.length, 4);
+  assert.equal(detailed[0].targetId, 'p0-top');
+  assert.equal(detailed[1].targetId, 'p0-bottom');
+  assert.equal(detailed[1].occurrenceIndex, 0);
+  assert.equal(detailed[2].targetId, 'p0-bottom');
+  assert.equal(detailed[2].occurrenceIndex, 1);
+  assert.equal(detailed[3].targetId, 'p1-top');
+
+  const secondOcc = detailed[2];
+  const updated = replaceSingleOccurrenceInText(
+    runs[1].text,
+    secondOcc.charStart,
+    secondOcc.charEnd,
+    'Gateway'
+  );
+  assert.equal(updated, 'Submit to Portal then verify Gateway confirmation.');
+});
+
 

@@ -1054,8 +1054,8 @@ export async function buildSymbolFontPdfFromBitmaps(
   );
 
   const outDoc = await PDFDocument.create();
-  outDoc.setProducer('PressFit');
-  outDoc.setCreator('PressFit');
+  outDoc.setProducer('PressDocumentFit');
+  outDoc.setCreator('PressDocumentFit');
 
   // Register shared Type 3 bitmap fonts (frequency-sorted so 90%+ of text lives in /F0)
   const numFonts = Math.ceil(finalProtos.length / FONT_SLOTS);

@@ -7,6 +7,7 @@ import {
   Download,
   FileText,
   Loader2,
+  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import type { CompressionSettings, InspectorMode, PdfQueueItem } from '../types/pdf';
@@ -21,8 +22,29 @@ interface CompareInspectorProps {
   canCompress: boolean;
   onCompressActive: () => void;
   onDownload: (item: PdfQueueItem) => void;
+  onRestoreOriginal?: (id: string) => void;
   onRemove: (id: string) => void;
   onRecompressCrispBw?: () => void;
+}
+
+function formatCompactTime(ts?: number): string | null {
+  if (!ts) return null;
+  try {
+    const d = new Date(ts);
+    const now = new Date();
+    const sameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    if (sameDay) {
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) +
+      ' ' +
+      d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return null;
+  }
 }
 
 type ZoomLevel = 'fit' | '100' | '150';
@@ -34,6 +56,7 @@ export function CompareInspector({
   canCompress,
   onCompressActive,
   onDownload,
+  onRestoreOriginal,
   onRemove,
   onRecompressCrispBw,
 }: CompareInspectorProps) {
@@ -93,7 +116,7 @@ export function CompareInspector({
       {/* Top File Header & Summary Metric Strip */}
       <div className="rounded-xl border border-[#E4E7EC] bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEEF2] px-5 py-3.5">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
             <FileText className="h-4 w-4 shrink-0 text-[#4B5563]" aria-hidden="true" />
             <h1 className="truncate font-display text-base font-semibold text-[#111827]">
               {item.name}
@@ -101,9 +124,42 @@ export function CompareInspector({
             <span className="hidden text-xs text-[#6B7280] sm:inline">
               · {item.pageCount} {item.pageCount === 1 ? 'page' : 'pages'}
             </span>
+            {(item.lastCompressedAt || item.addedAt) && (
+              <span
+                className="hidden text-[11px] text-[#6B7280] lg:inline tabular-nums"
+                title={`Uploaded: ${item.addedAt ? new Date(item.addedAt).toLocaleString() : '—'}${
+                  item.lastCompressedAt
+                    ? ` · Compressed: ${new Date(item.lastCompressedAt).toLocaleString()}`
+                    : ''
+                }`}
+              >
+                {item.result && item.lastCompressedAt
+                  ? `· Compressed ${formatCompactTime(item.lastCompressedAt)}`
+                  : item.lastActionLabel === 'Restored original' && item.lastModifiedAt
+                  ? `· Restored ${formatCompactTime(item.lastModifiedAt)}`
+                  : item.addedAt
+                  ? `· Uploaded ${formatCompactTime(item.addedAt)}`
+                  : ''}
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {(hasResult || item.status === 'error') && onRestoreOriginal && (
+              <button
+                type="button"
+                data-testid="restore-original-btn"
+                disabled={isCompressing}
+                onClick={() => onRestoreOriginal(item.id)}
+                title="Revert back to the untouched original PDF"
+                aria-label={`Restore original ${item.name}`}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-[#B45309] transition-colors hover:bg-amber-100 disabled:opacity-45 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Restore Original</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => onRemove(item.id)}
@@ -237,19 +293,31 @@ export function CompareInspector({
             }`}
           >
             <span>{item.errorMessage ?? item.result?.note}</span>
-            {item.result &&
-              item.result.dpi < 85 &&
-              item.result.codec !== 'vector-preserved' &&
-              item.result.colorMode !== 'crisp-bw' &&
-              onRecompressCrispBw && (
+            <div className="flex flex-wrap items-center gap-2">
+              {item.result &&
+                item.result.dpi < 85 &&
+                item.result.codec !== 'vector-preserved' &&
+                item.result.colorMode !== 'crisp-bw' &&
+                onRecompressCrispBw && (
+                  <button
+                    type="button"
+                    onClick={onRecompressCrispBw}
+                    className="rounded-md bg-[#111827] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1D4ED8] whitespace-nowrap"
+                  >
+                    Re-compress in Crisp B&amp;W
+                  </button>
+                )}
+              {onRestoreOriginal && (
                 <button
                   type="button"
-                  onClick={onRecompressCrispBw}
-                  className="rounded-md bg-[#111827] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1D4ED8] whitespace-nowrap"
+                  onClick={() => onRestoreOriginal(item.id)}
+                  className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-[#92400E] hover:bg-amber-50 whitespace-nowrap"
                 >
-                  Re-compress in Crisp B&amp;W
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>Restore Original</span>
                 </button>
               )}
+            </div>
           </div>
         )}
       </div>

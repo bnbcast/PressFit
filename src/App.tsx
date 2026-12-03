@@ -1,26 +1,39 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { FilePenLine, Files, FileUp, Loader2, Wrench, X } from 'lucide-react';
-import { BatchQueueView } from './components/BatchQueueView';
+import { BrandMark } from './components/BrandMark';
 import { CompareInspector } from './components/CompareInspector';
 import { ControlRail } from './components/ControlRail';
 import { DropEmptyState } from './components/DropEmptyState';
-import { GuideView } from './components/GuideView';
-import {
-  PdfEditorStudioView,
-  type ExternalEditorOpenRequest,
-} from './components/PdfEditorStudioView';
-import { PdfToolsHubView } from './components/PdfToolsHubView';
-import { PresetsView } from './components/PresetsView';
-import { ProductView } from './components/ProductView';
+import type { ExternalEditorOpenRequest } from './components/PdfEditorStudioView';
 import { TopBar } from './components/TopBar';
+import type { FileEditHistoryRecord } from './types/editor';
 import type {
   ActiveNavSection,
   CompressionSettings,
   PdfQueueItem,
   PdfToolId,
   PortalPreset,
+  SessionRetention,
+  WorkspaceFolder,
 } from './types/pdf';
 import { clampProgressPercent } from './utils/compressionProgress';
+import { computeFileKey } from './utils/editorGitHistory';
+
+const BatchQueueView = lazy(() =>
+  import('./components/BatchQueueView').then((m) => ({ default: m.BatchQueueView }))
+);
+const GuideView = lazy(() =>
+  import('./components/GuideView').then((m) => ({ default: m.GuideView }))
+);
+const PdfEditorStudioView = lazy(() =>
+  import('./components/PdfEditorStudioView').then((m) => ({ default: m.PdfEditorStudioView }))
+);
+const PdfToolsHubView = lazy(() =>
+  import('./components/PdfToolsHubView').then((m) => ({ default: m.PdfToolsHubView }))
+);
+const ProductView = lazy(() =>
+  import('./components/ProductView').then((m) => ({ default: m.ProductView }))
+);
 import {
   buildOutputFilename,
   formatBytes,
@@ -31,6 +44,14 @@ import {
   compressPdfToTargetSize,
   inspectPdfBytes,
 } from './utils/pdfEngine';
+import {
+  deleteAllLocalBrowserData,
+  getSavedSessionMeta,
+  loadSessionSnapshot,
+  saveSessionSnapshot,
+  type PersistedEditorDraft,
+  type SessionMeta,
+} from './utils/sessionStorage';
 
 const DEFAULT_SETTINGS: CompressionSettings = {
   targetValue: '200',
@@ -39,7 +60,7 @@ const DEFAULT_SETTINGS: CompressionSettings = {
   priority: 'balanced',
 };
 
-const BASE_DOC_TITLE = 'PressFit — Exact Target-Size PDF Compressor';
+const BASE_DOC_TITLE = 'PressDocumentFit — Exact Target-Size PDF Compressor';
 
 function triggerBlobDownload(bytes: Uint8Array, filename: string) {
   const safeCopy = new Uint8Array(bytes.byteLength);
@@ -63,9 +84,13 @@ export default function App() {
     }
     return 'product';
   });
+  const [mountedSections, setMountedSections] = useState<Set<ActiveNavSection>>(
+    () => new Set([activeSection])
+  );
   const [activeTool, setActiveTool] = useState<PdfToolId>('merge');
   const [settings, setSettings] = useState<CompressionSettings>(DEFAULT_SETTINGS);
   const [queue, setQueue] = useState<PdfQueueItem[]>([]);
+  const [folders, setFolders] = useState<WorkspaceFolder[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [loadProgress, setLoadProgress] = useState<{ message: string; ratio: number } | null>(
@@ -76,14 +101,319 @@ export default function App() {
   const [pendingEditorRequest, setPendingEditorRequest] =
     useState<ExternalEditorOpenRequest | null>(null);
 
+  // Browser-local session persistence (Off / 1 Day / 1 Week)
+  const [sessionRetention, setSessionRetention] = useState<SessionRetention>('1d');
+  const [sessionMeta, setSessionMeta] = useState<SessionMeta | null>(null);
+  const [sessionHydrated, setSessionHydrated] = useState(false);
+  const [isSavingSession, setIsSavingSession] = useState(false);
+  const [restoredEditorDraft, setRestoredEditorDraft] =
+    useState<PersistedEditorDraft | null>(null);
+  const [restoredEditorTabs, setRestoredEditorTabs] = useState<PersistedEditorDraft[]>([]);
+  const [restoredActiveTabFileKey, setRestoredActiveTabFileKey] = useState<string | null>(null);
+  const [editorDraft, setEditorDraft] = useState<PersistedEditorDraft | null>(null);
+  const [editorTabs, setEditorTabs] = useState<PersistedEditorDraft[]>([]);
+  const [activeTabFileKey, setActiveTabFileKey] = useState<string | null>(null);
+  const [fileHistories, setFileHistories] = useState<Record<string, FileEditHistoryRecord>>({});
+  const [sessionResetNonce, setSessionResetNonce] = useState(0);
+  const [isAppFullscreen, setIsAppFullscreen] = useState(false);
+
   const singleFileInputRef = useRef<HTMLInputElement | null>(null);
   const bulkFileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadTargetFolderIdRef = useRef<string | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
+  const saveInFlightRef = useRef(false);
+  const pendingSaveAfterRef = useRef<{ needed: boolean; retention?: SessionRetention }>({
+    needed: false,
+  });
+  const wasAppNativeFsRef = useRef(false);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (document.fullscreenElement === document.documentElement) {
+        wasAppNativeFsRef.current = true;
+        setIsAppFullscreen(true);
+      } else if (wasAppNativeFsRef.current && !document.fullscreenElement) {
+        wasAppNativeFsRef.current = false;
+        setIsAppFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleAppFullscreen = useCallback(() => {
+    setIsAppFullscreen((prev) => {
+      const next = !prev;
+      if (next) {
+        if (
+          !document.fullscreenElement &&
+          document.documentElement.requestFullscreen
+        ) {
+          document.documentElement.requestFullscreen().catch(() => {
+            wasAppNativeFsRef.current = false;
+          });
+        }
+      } else if (document.fullscreenElement === document.documentElement) {
+        wasAppNativeFsRef.current = false;
+        document.exitFullscreen().catch(() => {});
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.key === 'F11') {
+        e.preventDefault();
+        toggleAppFullscreen();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toggleAppFullscreen]);
+
+  useEffect(() => {
+    setMountedSections((prev) => {
+      if (prev.has(activeSection)) return prev;
+      const next = new Set(prev);
+      next.add(activeSection);
+      return next;
+    });
+  }, [activeSection]);
+
+  useEffect(() => {
+    if (pendingEditorRequest || restoredEditorDraft || restoredEditorTabs.length > 0) {
+      setMountedSections((prev) => {
+        if (prev.has('editor')) return prev;
+        const next = new Set(prev);
+        next.add('editor');
+        return next;
+      });
+    }
+  }, [pendingEditorRequest, restoredEditorDraft, restoredEditorTabs]);
 
   const activeItem = queue.find((item) => item.id === activeId) ?? queue[0] ?? null;
   const compressingItem = queue.find((item) => item.status === 'compressing') ?? null;
   const isCompressingAny = Boolean(compressingItem);
   const targetValidation = validateTargetSize(settings.targetValue, settings.targetUnit);
   const targetLabel = formatTargetLabel(settings.targetValue, settings.targetUnit);
+
+  // Hydrate saved browser-local session on initial mount
+  useEffect(() => {
+    let cancelled = false;
+    void loadSessionSnapshot()
+      .then((snapshot) => {
+        if (cancelled) return;
+        if (snapshot) {
+          setSessionRetention(snapshot.retention);
+          setSessionMeta({
+            retention: snapshot.retention,
+            savedAt: snapshot.savedAt,
+            expiresAt: snapshot.expiresAt,
+          });
+          if (snapshot.settings) setSettings(snapshot.settings);
+          if (snapshot.activeTool) setActiveTool(snapshot.activeTool);
+          setQueue(snapshot.queue ?? []);
+          setFolders(snapshot.folders ?? []);
+          setFileHistories(snapshot.fileHistories ?? {});
+          setActiveId(snapshot.activeId ?? snapshot.queue[0]?.id ?? null);
+          if (snapshot.editorDraft) {
+            setRestoredEditorDraft(snapshot.editorDraft);
+            setEditorDraft(snapshot.editorDraft);
+          }
+          if (snapshot.openTabs && snapshot.openTabs.length > 0) {
+            setRestoredEditorTabs(snapshot.openTabs);
+            setEditorTabs(snapshot.openTabs);
+            setRestoredActiveTabFileKey(snapshot.activeTabFileKey ?? null);
+            setActiveTabFileKey(snapshot.activeTabFileKey ?? null);
+          }
+          const params = new URLSearchParams(window.location.search);
+          if (params.get('view') !== 'workspace' && snapshot.activeSection) {
+            const rawSection = snapshot.activeSection as string;
+            setActiveSection(rawSection === 'presets' ? 'workspace' : snapshot.activeSection);
+          }
+        } else {
+          const meta = getSavedSessionMeta();
+          if (meta) {
+            setSessionRetention(meta.retention);
+            setSessionMeta(meta);
+          }
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSessionHydrated(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const persistSessionNow = useCallback(
+    async (retentionOverride?: SessionRetention) => {
+      if (saveInFlightRef.current) {
+        pendingSaveAfterRef.current = { needed: true, retention: retentionOverride };
+        return;
+      }
+      saveInFlightRef.current = true;
+      const targetRetention = retentionOverride ?? sessionRetention;
+      setIsSavingSession(true);
+      try {
+        const meta = await saveSessionSnapshot({
+          retention: targetRetention,
+          settings,
+          activeSection,
+          activeTool,
+          activeId,
+          queue,
+          folders,
+          editorDraft,
+          openTabs: editorTabs,
+          activeTabFileKey,
+          fileHistories,
+        });
+        setSessionMeta(meta);
+      } finally {
+        saveInFlightRef.current = false;
+        setIsSavingSession(false);
+        if (pendingSaveAfterRef.current.needed) {
+          const nextRetention = pendingSaveAfterRef.current.retention;
+          pendingSaveAfterRef.current = { needed: false };
+          void persistSessionNow(nextRetention);
+        }
+      }
+    },
+    [
+      activeId,
+      activeSection,
+      activeTabFileKey,
+      activeTool,
+      editorDraft,
+      editorTabs,
+      fileHistories,
+      folders,
+      queue,
+      sessionRetention,
+      settings,
+    ]
+  );
+
+  // Debounced auto-save whenever open files, folders, edits, file histories, settings, or active tab change
+  useEffect(() => {
+    if (!sessionHydrated || isCompressingAny) return;
+    if (sessionRetention === 'off') return;
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      void persistSessionNow();
+    }, 1200);
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [
+    activeId,
+    activeSection,
+    activeTabFileKey,
+    activeTool,
+    editorDraft,
+    editorTabs,
+    fileHistories,
+    folders,
+    isCompressingAny,
+    persistSessionNow,
+    queue,
+    sessionHydrated,
+    sessionRetention,
+    settings,
+  ]);
+
+  // Flush pending autosave immediately when the user switches away from the browser tab or closes the page
+  useEffect(() => {
+    if (!sessionHydrated || sessionRetention === 'off' || isCompressingAny) return;
+    const flushNow = () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      void persistSessionNow();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isCompressingAny, persistSessionNow, sessionHydrated, sessionRetention]);
+
+  const handleEditorTabsChange = useCallback(
+    (tabs: PersistedEditorDraft[], activeKey: string | null) => {
+      setEditorTabs(tabs);
+      setActiveTabFileKey(activeKey);
+    },
+    []
+  );
+
+  const handleFileHistoryChange = useCallback((record: FileEditHistoryRecord) => {
+    setFileHistories((prev) => ({
+      ...prev,
+      [record.fileKey]: record,
+    }));
+    if (record.commits.length > 1) {
+      const now = Date.now();
+      setQueue((prev) =>
+        prev.map((q) => {
+          const qKey = q.fileKey ?? computeFileKey(q.name, q.originalBytes);
+          if (qKey !== record.fileKey) return q;
+          return {
+            ...q,
+            fileKey: qKey,
+            lastEditedAt: now,
+            lastModifiedAt: now,
+            lastActionLabel: 'Edited in PDF Editor',
+          };
+        })
+      );
+    }
+  }, []);
+
+  const handleChangeSessionRetention = useCallback(
+    (nextRetention: SessionRetention) => {
+      setSessionRetention(nextRetention);
+      void persistSessionNow(nextRetention);
+    },
+    [persistSessionNow]
+  );
+
+  const handleDeleteAllLocalData = useCallback(async () => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    await deleteAllLocalBrowserData();
+    setQueue([]);
+    setFolders([]);
+    setFileHistories({});
+    setActiveId(null);
+    setSettings(DEFAULT_SETTINGS);
+    setEditorDraft(null);
+    setRestoredEditorDraft(null);
+    setEditorTabs([]);
+    setRestoredEditorTabs([]);
+    setActiveTabFileKey(null);
+    setRestoredActiveTabFileKey(null);
+    setPendingEditorRequest(null);
+    setSessionMeta(null);
+    setUploadNotice(null);
+    setHandoffNotice(null);
+    setSessionResetNonce((n) => n + 1);
+  }, []);
 
   // Sync live progress percentage to the browser tab title so users stay informed even in background tabs
   useEffect(() => {
@@ -94,7 +424,7 @@ export default function App() {
           compressingItem.progressState?.ratio ?? compressingItem.progressRatio ?? 0.06
         )
       );
-      document.title = `${pct}% · Compressing… — PressFit`;
+      document.title = `${pct}% · Compressing… — PressDocumentFit`;
     } else {
       document.title = BASE_DOC_TITLE;
     }
@@ -103,11 +433,13 @@ export default function App() {
     };
   }, [compressingItem]);
 
-  const openSingleFilePicker = useCallback(() => {
+  const openSingleFilePicker = useCallback((targetFolderId?: string | null) => {
+    uploadTargetFolderIdRef.current = targetFolderId ?? null;
     singleFileInputRef.current?.click();
   }, []);
 
-  const openBulkFilePicker = useCallback(() => {
+  const openBulkFilePicker = useCallback((targetFolderId?: string | null) => {
+    uploadTargetFolderIdRef.current = targetFolderId ?? null;
     bulkFileInputRef.current?.click();
   }, []);
 
@@ -115,12 +447,16 @@ export default function App() {
     async (
       name: string,
       bytes: Uint8Array,
-      onProgress?: (message: string, ratio: number) => void
+      onProgress?: (message: string, ratio: number) => void,
+      folderId: string | null = null,
+      actionLabel = 'Uploaded'
     ) => {
       const inspected = await inspectPdfBytes(bytes, onProgress);
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const now = Date.now();
       const newItem: PdfQueueItem = {
         id,
+        fileKey: computeFileKey(name, bytes),
         name,
         originalBytes: bytes,
         originalSize: bytes.byteLength,
@@ -129,6 +465,10 @@ export default function App() {
         pageDimensions: inspected.pageDimensions,
         originalPageDataUrls: inspected.originalPageDataUrls,
         status: 'ready',
+        folderId,
+        addedAt: now,
+        lastModifiedAt: now,
+        lastActionLabel: actionLabel,
       };
       return newItem;
     },
@@ -138,12 +478,13 @@ export default function App() {
   const handleFilesSelected = useCallback(
     async (
       incoming: FileList | File[],
-      options?: { stayOnCurrentSection?: boolean }
+      options?: { stayOnCurrentSection?: boolean; targetFolderId?: string | null }
     ) => {
       const files = Array.from(incoming);
       if (files.length === 0) return;
 
       const stayHere = Boolean(options?.stayOnCurrentSection);
+      const targetFolderId = options?.targetFolderId ?? null;
       setIsLoadingFiles(true);
       if (!stayHere) {
         setActiveSection((prev) => (prev === 'queue' ? 'queue' : 'workspace'));
@@ -151,7 +492,7 @@ export default function App() {
       setLoadProgress({ message: `Reading ${files[0].name}…`, ratio: 0.08 });
       setUploadNotice(null);
 
-      const added: PdfQueueItem[] = [];
+      let firstAddedId: string | null = null;
       const rejected: string[] = [];
 
       for (let i = 0; i < files.length; i++) {
@@ -165,25 +506,31 @@ export default function App() {
         try {
           const buffer = await file.arrayBuffer();
           const bytes = new Uint8Array(buffer);
-          const item = await ingestPdfBuffer(file.name, bytes, (msg, ratio) => {
-            const overallRatio = (i + ratio) / files.length;
-            const prefix = files.length > 1 ? `(${i + 1}/${files.length}) ` : '';
-            setLoadProgress({
-              message: `${prefix}${file.name} · ${msg}`,
-              ratio: overallRatio,
-            });
-          });
-          added.push(item);
+          const item = await ingestPdfBuffer(
+            file.name,
+            bytes,
+            (msg, ratio) => {
+              const overallRatio = (i + ratio) / files.length;
+              const prefix = files.length > 1 ? `(${i + 1}/${files.length}) ` : '';
+              setLoadProgress({
+                message: `${prefix}${file.name} · ${msg}`,
+                ratio: overallRatio,
+              });
+            },
+            targetFolderId,
+            'Uploaded'
+          );
+          // Stream each file directly into the UI list as soon as it finishes parsing
+          setQueue((prev) => [...prev, item]);
+          if (firstAddedId === null) {
+            firstAddedId = item.id;
+            setActiveId(item.id);
+            if (!stayHere) {
+              setActiveSection((prev) => (prev === 'queue' ? 'queue' : 'workspace'));
+            }
+          }
         } catch {
           rejected.push(`${file.name} (could not be parsed as a valid PDF)`);
-        }
-      }
-
-      if (added.length > 0) {
-        setQueue((prev) => [...prev, ...added]);
-        setActiveId(added[0].id);
-        if (!stayHere) {
-          setActiveSection((prev) => (prev === 'queue' ? 'queue' : 'workspace'));
         }
       }
 
@@ -204,18 +551,84 @@ export default function App() {
     [handleFilesSelected]
   );
 
-  const handleOpenInEditor = useCallback(
-    (item: PdfQueueItem, mode: 'pdf-canvas' | 'docs' = 'pdf-canvas') => {
-      setPendingEditorRequest({
-        filename: item.name,
-        bytes: item.originalBytes,
-        mode,
-        nonce: Date.now(),
-      });
-      setActiveSection('editor');
+  const handleOpenInEditor = useCallback((item: PdfQueueItem) => {
+    setPendingEditorRequest({
+      filename: item.name,
+      bytes: item.originalBytes,
+      mode: 'pdf-canvas',
+      nonce: Date.now(),
+    });
+    setActiveSection('editor');
+  }, []);
+
+  // Folder & File Organization Handlers
+  const handleCreateFolder = useCallback((name: string) => {
+    const trimmed = name.trim();
+    const id = `fld-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const now = Date.now();
+    const newFolder: WorkspaceFolder = {
+      id,
+      name: trimmed || 'Untitled Folder',
+      createdAt: now,
+      updatedAt: now,
+    };
+    setFolders((prev) => [...prev, newFolder]);
+    return id;
+  }, []);
+
+  const handleRenameFolder = useCallback((folderId: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const now = Date.now();
+    setFolders((prev) =>
+      prev.map((f) => (f.id === folderId ? { ...f, name: trimmed, updatedAt: now } : f))
+    );
+  }, []);
+
+  const handleDeleteFolder = useCallback((folderId: string) => {
+    setFolders((prev) => prev.filter((f) => f.id !== folderId));
+    const now = Date.now();
+    setQueue((prev) =>
+      prev.map((item) =>
+        item.folderId === folderId
+          ? { ...item, folderId: null, lastModifiedAt: now, lastActionLabel: 'Folder removed' }
+          : item
+      )
+    );
+  }, []);
+
+  const handleMoveItemsToFolder = useCallback(
+    (itemIds: string[], folderId: string | null) => {
+      const idSet = new Set(itemIds);
+      const now = Date.now();
+      setQueue((prev) =>
+        prev.map((item) =>
+          idSet.has(item.id)
+            ? {
+                ...item,
+                folderId,
+                lastModifiedAt: now,
+                lastActionLabel: folderId ? 'Moved to folder' : 'Moved to Unfiled',
+              }
+            : item
+        )
+      );
     },
     []
   );
+
+  const handleRenameItem = useCallback((itemId: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const now = Date.now();
+    setQueue((prev) =>
+      prev.map((item) =>
+        item.id === itemId
+          ? { ...item, name: trimmed, lastModifiedAt: now, lastActionLabel: 'Renamed' }
+          : item
+      )
+    );
+  }, []);
 
   const compressItemById = useCallback(
     async (itemToCompress: PdfQueueItem, currentSettings: CompressionSettings) => {
@@ -278,6 +691,7 @@ export default function App() {
           },
         });
 
+        const doneAt = Date.now();
         setQueue((prev) =>
           prev.map((q) =>
             q.id === itemToCompress.id
@@ -288,6 +702,9 @@ export default function App() {
                   progressMessage: undefined,
                   progressRatio: 1,
                   progressState: undefined,
+                  lastCompressedAt: doneAt,
+                  lastModifiedAt: doneAt,
+                  lastActionLabel: 'Compressed',
                 }
               : q
           )
@@ -336,10 +753,26 @@ export default function App() {
     }
   }, [compressItemById, isCompressingAny, queue, settings, targetValidation.valid]);
 
+  const handleCompressSelected = useCallback(
+    async (itemIds: string[]) => {
+      if (!targetValidation.valid || isCompressingAny || itemIds.length === 0) return;
+      const idSet = new Set(itemIds);
+      const targets = queue.filter((q) => idSet.has(q.id));
+      for (const item of targets) {
+        await compressItemById(item, settings);
+      }
+    },
+    [compressItemById, isCompressingAny, queue, settings, targetValidation.valid]
+  );
+
   const handleDownloadItem = useCallback((item: PdfQueueItem) => {
     if (!item.result) return;
     const filename = buildOutputFilename(item.name, item.result.targetBytes);
     triggerBlobDownload(item.result.pdfBytes, filename);
+  }, []);
+
+  const handleDownloadOriginalItem = useCallback((item: PdfQueueItem) => {
+    triggerBlobDownload(item.originalBytes, item.name);
   }, []);
 
   const handleDownloadAll = useCallback(() => {
@@ -351,11 +784,65 @@ export default function App() {
     });
   }, [handleDownloadItem, queue]);
 
+  const handleRestoreOriginalItem = useCallback((id: string) => {
+    const now = Date.now();
+    setQueue((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status: 'ready',
+              result: undefined,
+              errorMessage: undefined,
+              progressMessage: undefined,
+              progressRatio: undefined,
+              progressState: undefined,
+              lastModifiedAt: now,
+              lastActionLabel: 'Restored original',
+            }
+          : item
+      )
+    );
+  }, []);
+
+  const handleRestoreOriginalItems = useCallback((itemIds: string[]) => {
+    const idSet = new Set(itemIds);
+    const now = Date.now();
+    setQueue((prev) =>
+      prev.map((item) =>
+        idSet.has(item.id)
+          ? {
+              ...item,
+              status: 'ready',
+              result: undefined,
+              errorMessage: undefined,
+              progressMessage: undefined,
+              progressRatio: undefined,
+              progressState: undefined,
+              lastModifiedAt: now,
+              lastActionLabel: 'Restored original',
+            }
+          : item
+      )
+    );
+  }, []);
+
   const handleRemoveItem = useCallback((id: string) => {
     setQueue((prev) => {
       const next = prev.filter((item) => item.id !== id);
       setActiveId((currentActive) =>
         currentActive === id ? next[0]?.id ?? null : currentActive
+      );
+      return next;
+    });
+  }, []);
+
+  const handleRemoveItems = useCallback((itemIds: string[]) => {
+    const idSet = new Set(itemIds);
+    setQueue((prev) => {
+      const next = prev.filter((item) => !idSet.has(item.id));
+      setActiveId((currentActive) =>
+        currentActive && idSet.has(currentActive) ? next[0]?.id ?? null : currentActive
       );
       return next;
     });
@@ -393,21 +880,40 @@ export default function App() {
       setLoadProgress({ message: `Loading ${filename} into Compressor…`, ratio: 0.15 });
       setActiveSection('workspace');
       try {
-        const item = await ingestPdfBuffer(filename, bytes, (msg, ratio) => {
-          setLoadProgress({ message: `${filename} · ${msg}`, ratio });
-        });
+        const item = await ingestPdfBuffer(
+          filename,
+          bytes,
+          (msg, ratio) => {
+            setLoadProgress({ message: `${filename} · ${msg}`, ratio });
+          },
+          null,
+          'Sent from PDF Editor'
+        );
         setQueue((prev) => [...prev, item]);
         setActiveId(item.id);
         setHandoffNotice(
           `Loaded "${filename}" (${formatBytes(bytes.byteLength)}, ${item.pageCount} ${
             item.pageCount === 1 ? 'page' : 'pages'
-          }) from PDF Tools — select your KB target and click Compress.`
+          }) — select your KB target and click Compress.`
         );
       } catch {
         setUploadNotice(`Could not load "${filename}" into the Compressor.`);
       } finally {
         setIsLoadingFiles(false);
         setLoadProgress(null);
+      }
+    },
+    [ingestPdfBuffer]
+  );
+
+  const handleSavePdfToSession = useCallback(
+    async (filename: string, bytes: Uint8Array) => {
+      try {
+        const item = await ingestPdfBuffer(filename, bytes, undefined, null, 'Saved from PDF Editor');
+        setQueue((prev) => [...prev, item]);
+        setActiveId(item.id);
+      } catch {
+        setUploadNotice(`Could not save "${filename}" to Files.`);
       }
     },
     [ingestPdfBuffer]
@@ -431,8 +937,13 @@ export default function App() {
         className="sr-only"
         aria-label="Upload a single PDF file"
         onChange={(e) => {
+          const targetFolderId = uploadTargetFolderIdRef.current;
+          uploadTargetFolderIdRef.current = null;
           if (e.target.files) {
-            void handleFilesSelected(e.target.files);
+            void handleFilesSelected(e.target.files, {
+              stayOnCurrentSection: activeSection === 'queue',
+              targetFolderId,
+            });
           }
           e.target.value = '';
         }}
@@ -445,8 +956,13 @@ export default function App() {
         className="sr-only"
         aria-label="Bulk upload multiple PDF files"
         onChange={(e) => {
+          const targetFolderId = uploadTargetFolderIdRef.current;
+          uploadTargetFolderIdRef.current = null;
           if (e.target.files) {
-            void handleFilesSelected(e.target.files);
+            void handleFilesSelected(e.target.files, {
+              stayOnCurrentSection: activeSection === 'queue',
+              targetFolderId,
+            });
           }
           e.target.value = '';
         }}
@@ -456,10 +972,16 @@ export default function App() {
         activeSection={activeSection}
         onSelectSection={setActiveSection}
         queueCount={queue.length}
-        onAddPdfClick={openBulkFilePicker}
+        onAddPdfClick={() => openBulkFilePicker(null)}
+        isFullscreen={isAppFullscreen}
+        onToggleFullscreen={toggleAppFullscreen}
       />
 
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+      <main
+        className={`mx-auto w-full flex-1 px-4 py-6 sm:px-6 lg:px-8 ${
+          isAppFullscreen ? 'max-w-none' : 'max-w-[1440px]'
+        }`}
+      >
         {uploadNotice && (
           <div
             role="alert"
@@ -477,8 +999,8 @@ export default function App() {
           </div>
         )}
 
-        {/* Top loading progress banner when adding new PDFs while Workspace already has items */}
-        {isLoadingFiles && activeItem && activeSection === 'workspace' && (
+        {/* Global loading progress banner while streaming PDFs across any tab */}
+        {isLoadingFiles && (activeItem || activeSection !== 'workspace') && (
           <div
             aria-live="polite"
             className="mb-5 rounded-xl border border-[#BFDBFE] bg-white px-5 py-3.5"
@@ -527,261 +1049,376 @@ export default function App() {
         )}
 
         {activeSection === 'product' && (
-          <ProductView
-            onOpenWorkspace={() => setActiveSection('workspace')}
-            onOpenEditor={() => setActiveSection('editor')}
-            onOpenPresets={() => setActiveSection('presets')}
-            onOpenGuide={() => setActiveSection('guide')}
-            onApplyPreset={handleApplyPreset}
-            onLaunchWithSettings={handleLaunchWithSettings}
-            onOpenTool={handleOpenTool}
-          />
-        )}
-
-        {activeSection === 'editor' && (
-          <PdfEditorStudioView
-            sessionQueue={queue}
-            externalOpenRequest={pendingEditorRequest}
-            onSendPdfToCompressor={handleSendPdfToCompressor}
-          />
-        )}
-
-        {activeSection === 'tools' && (
-          <PdfToolsHubView
-            activeTool={activeTool}
-            onSelectTool={setActiveTool}
-            sessionQueue={queue}
-            onAddSessionFiles={handleAddSessionFiles}
-            isLoadingSessionFiles={isLoadingFiles}
-            onSendPdfToCompressor={handleSendPdfToCompressor}
-            onOpenCompressor={() => setActiveSection('workspace')}
-            onOpenEditor={() => setActiveSection('editor')}
-          />
-        )}
-
-        {activeSection === 'workspace' && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[344px_minmax(0,1fr)]">
-            <ControlRail
-              settings={settings}
-              onChangeSettings={setSettings}
-              activeItem={activeItem}
-              queueCount={queue.length}
-              isCompressingAny={isCompressingAny}
-              onCompressActive={handleCompressActive}
-              onCompressAll={handleCompressAll}
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-white py-16 text-xs text-[#6B7280]">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
+                Loading overview…
+              </div>
+            }
+          >
+            <ProductView
+              onOpenWorkspace={() => setActiveSection('workspace')}
+              onOpenEditor={() => setActiveSection('editor')}
+              onOpenGuide={() => setActiveSection('guide')}
+              onApplyPreset={handleApplyPreset}
+              onLaunchWithSettings={handleLaunchWithSettings}
+              onOpenTool={handleOpenTool}
             />
+          </Suspense>
+        )}
 
-            <div className="min-w-0 space-y-4">
-              {/* Compact file selector strip + Single/Bulk Add + Cross-Tool shortcuts when files are loaded */}
-              {queue.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E7EC] bg-white p-1.5">
-                  <div
-                    role="tablist"
-                    aria-label="Loaded PDF files"
-                    className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
-                  >
-                    {queue.map((item) => {
-                      const selected = activeItem?.id === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={selected}
-                          onClick={() => setActiveId(item.id)}
-                          className={`flex min-h-[34px] max-w-[240px] items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
-                            selected
-                              ? 'bg-[#111827] text-white'
-                              : 'text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]'
-                          }`}
-                        >
-                          <span className="truncate">{item.name}</span>
-                          <span
-                            className={`font-mono text-[11px] tabular-nums ${
-                              selected ? 'text-gray-300' : 'text-[#6B7280]'
-                            }`}
-                          >
-                            {item.status === 'compressing'
-                              ? `${Math.max(4, clampProgressPercent(item.progressRatio))}%`
-                              : item.result
-                              ? formatBytes(item.result.byteLength)
-                              : formatBytes(item.originalSize)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={openSingleFilePicker}
-                      disabled={isCompressingAny}
-                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-45 whitespace-nowrap shrink-0"
-                    >
-                      <FileUp className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
-                      <span>+ Single</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openBulkFilePicker}
-                      disabled={isCompressingAny}
-                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-45 whitespace-nowrap shrink-0"
-                    >
-                      <Files className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
-                      <span>+ Bulk</span>
-                    </button>
-                    {activeItem && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenInEditor(activeItem, 'pdf-canvas')}
-                        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] whitespace-nowrap shrink-0"
-                      >
-                        <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Edit PDF</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection('tools')}
-                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
-                    >
-                      <Wrench className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
-                      <span>Tools</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection('queue')}
-                      className="inline-flex min-h-[32px] items-center rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
-                    >
-                      Batch Queue ({queue.length})
-                    </button>
-                  </div>
+        {/* Lazy-mount PDF Editor on first use, then keep mounted across tab switches so open documents & edits stay intact */}
+        {mountedSections.has('editor') && (
+          <div
+            className={activeSection === 'editor' ? '' : 'hidden'}
+            aria-hidden={activeSection !== 'editor'}
+          >
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-white py-16 text-xs text-[#6B7280]">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
+                  Loading PDF Editor…
                 </div>
-              )}
-
-              {activeItem ? (
-                <CompareInspector
-                  key={activeItem.id}
-                  item={activeItem}
-                  settings={settings}
-                  targetLabel={targetLabel}
-                  canCompress={canCompressActive}
-                  onCompressActive={handleCompressActive}
-                  onDownload={handleDownloadItem}
-                  onRemove={handleRemoveItem}
-                  onRecompressCrispBw={handleRecompressCrispBw}
-                />
-              ) : (
-                <DropEmptyState
-                  onFilesSelected={handleFilesSelected}
-                  isLoadingFiles={isLoadingFiles}
-                  loadProgress={loadProgress}
-                  onSingleUploadClick={openSingleFilePicker}
-                  onBulkUploadClick={openBulkFilePicker}
-                  onOpenTool={handleOpenTool}
-                  onOpenEditor={() => setActiveSection('editor')}
-                />
-              )}
-            </div>
+              }
+            >
+              <PdfEditorStudioView
+                isActive={activeSection === 'editor'}
+                sessionQueue={queue}
+                externalOpenRequest={pendingEditorRequest}
+                restoredDraft={restoredEditorDraft}
+                restoredTabs={restoredEditorTabs}
+                restoredActiveTabFileKey={restoredActiveTabFileKey}
+                savedFileHistories={fileHistories}
+                sessionResetNonce={sessionResetNonce}
+                sessionRetention={sessionRetention}
+                sessionMeta={sessionMeta}
+                isSavingSession={isSavingSession}
+                onEditorStateChange={setEditorDraft}
+                onEditorTabsChange={handleEditorTabsChange}
+                onFileHistoryChange={handleFileHistoryChange}
+                onEnableAutosave={() => handleChangeSessionRetention('1d')}
+                onFlushAutosaveNow={() => void persistSessionNow()}
+                onSendPdfToCompressor={handleSendPdfToCompressor}
+                onSavePdfToSession={handleSavePdfToSession}
+              />
+            </Suspense>
           </div>
         )}
 
-        {activeSection === 'queue' && (
-          <BatchQueueView
-            items={queue}
-            activeId={activeItem?.id ?? null}
-            targetLabel={targetLabel}
-            canCompressAll={targetValidation.valid && !isCompressingAny && queue.length > 0}
-            isCompressingAny={isCompressingAny}
-            onInspectItem={handleInspectFromQueue}
-            onOpenInEditor={(item) => handleOpenInEditor(item, 'pdf-canvas')}
-            onOpenTool={handleOpenTool}
-            onCompressAll={handleCompressAll}
-            onDownloadItem={handleDownloadItem}
-            onDownloadAll={handleDownloadAll}
-            onRemoveItem={handleRemoveItem}
-            onClearAll={handleClearAll}
-            onSingleUploadClick={openSingleFilePicker}
-            onBulkUploadClick={openBulkFilePicker}
-            onFilesSelected={handleFilesSelected}
-          />
+        {/* Lazy-mount PDF Tools on first visit, then keep mounted across tab switches */}
+        {mountedSections.has('tools') && (
+          <div
+            className={activeSection === 'tools' ? '' : 'hidden'}
+            aria-hidden={activeSection !== 'tools'}
+          >
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-white py-16 text-xs text-[#6B7280]">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
+                  Loading PDF Tools…
+                </div>
+              }
+            >
+              <PdfToolsHubView
+                activeTool={activeTool}
+                onSelectTool={setActiveTool}
+                sessionQueue={queue}
+                onAddSessionFiles={handleAddSessionFiles}
+                isLoadingSessionFiles={isLoadingFiles}
+                onSendPdfToCompressor={handleSendPdfToCompressor}
+                onOpenCompressor={() => setActiveSection('workspace')}
+                onOpenEditor={() => setActiveSection('editor')}
+              />
+            </Suspense>
+          </div>
         )}
 
-        {activeSection === 'presets' && (
-          <PresetsView
-            currentSettings={settings}
-            onApplyPreset={handleApplyPreset}
+        {/* Keep Compressor Workspace mounted across tab switches so preview state stays intact */}
+        <div
+          className={
+            activeSection === 'workspace'
+              ? 'grid grid-cols-1 gap-6 lg:grid-cols-[344px_minmax(0,1fr)]'
+              : 'hidden'
+          }
+          aria-hidden={activeSection !== 'workspace'}
+        >
+          <ControlRail
+            settings={settings}
+            onChangeSettings={setSettings}
+            activeItem={activeItem}
+            queueCount={queue.length}
+            isCompressingAny={isCompressingAny}
+            onCompressActive={handleCompressActive}
+            onCompressAll={handleCompressAll}
           />
+
+          <div className="min-w-0 space-y-4">
+            {/* Compact file selector strip + Single/Bulk Add + Cross-Tool shortcuts when files are loaded */}
+            {queue.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E7EC] bg-white p-1.5">
+                <div
+                  role="tablist"
+                  aria-label="Loaded PDF files"
+                  className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
+                >
+                  {queue.map((item) => {
+                    const selected = activeItem?.id === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => setActiveId(item.id)}
+                        className={`flex min-h-[34px] max-w-[240px] items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                          selected
+                            ? 'bg-[#111827] text-white'
+                            : 'text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]'
+                        }`}
+                      >
+                        <span className="truncate">{item.name}</span>
+                        <span
+                          className={`font-mono text-[11px] tabular-nums ${
+                            selected ? 'text-gray-300' : 'text-[#6B7280]'
+                          }`}
+                        >
+                          {item.status === 'compressing'
+                            ? `${Math.max(4, clampProgressPercent(item.progressRatio))}%`
+                            : item.result
+                            ? formatBytes(item.result.byteLength)
+                            : formatBytes(item.originalSize)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openSingleFilePicker(null)}
+                    disabled={isCompressingAny}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-45 whitespace-nowrap shrink-0"
+                  >
+                    <FileUp className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
+                    <span>+ Single</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openBulkFilePicker(null)}
+                    disabled={isCompressingAny}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-45 whitespace-nowrap shrink-0"
+                  >
+                    <Files className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
+                    <span>+ Bulk</span>
+                  </button>
+                  {activeItem && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenInEditor(activeItem)}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] whitespace-nowrap shrink-0"
+                    >
+                      <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Edit PDF</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('tools')}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
+                  >
+                    <Wrench className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
+                    <span>Tools</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('queue')}
+                    className="inline-flex min-h-[32px] items-center rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
+                  >
+                    Files ({queue.length})
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeItem ? (
+              <CompareInspector
+                key={activeItem.id}
+                item={activeItem}
+                settings={settings}
+                targetLabel={targetLabel}
+                canCompress={canCompressActive}
+                onCompressActive={handleCompressActive}
+                onDownload={handleDownloadItem}
+                onRestoreOriginal={handleRestoreOriginalItem}
+                onRemove={handleRemoveItem}
+                onRecompressCrispBw={handleRecompressCrispBw}
+              />
+            ) : (
+              <DropEmptyState
+                onFilesSelected={handleFilesSelected}
+                isLoadingFiles={isLoadingFiles}
+                loadProgress={loadProgress}
+                onSingleUploadClick={() => openSingleFilePicker(null)}
+                onBulkUploadClick={() => openBulkFilePicker(null)}
+                onOpenTool={handleOpenTool}
+                onOpenEditor={() => setActiveSection('editor')}
+              />
+            )}
+          </div>
+        </div>
+
+        {activeSection === 'queue' && (
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-white py-16 text-xs text-[#6B7280]">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
+                Loading Files…
+              </div>
+            }
+          >
+            <BatchQueueView
+              items={queue}
+              folders={folders}
+              fileHistories={fileHistories}
+              activeId={activeItem?.id ?? null}
+              targetLabel={targetLabel}
+              canCompressAll={targetValidation.valid && !isCompressingAny && queue.length > 0}
+              isCompressingAny={isCompressingAny}
+              sessionRetention={sessionRetention}
+              sessionMeta={sessionMeta}
+              isSavingSession={isSavingSession}
+              onChangeSessionRetention={handleChangeSessionRetention}
+              onSaveSessionNow={() => void persistSessionNow()}
+              onDeleteAllLocalData={handleDeleteAllLocalData}
+              onCreateFolder={handleCreateFolder}
+              onRenameFolder={handleRenameFolder}
+              onDeleteFolder={handleDeleteFolder}
+              onMoveItemsToFolder={handleMoveItemsToFolder}
+              onRenameItem={handleRenameItem}
+              onInspectItem={handleInspectFromQueue}
+              onOpenInEditor={handleOpenInEditor}
+              onOpenTool={handleOpenTool}
+              onCompressAll={handleCompressAll}
+              onCompressSelected={handleCompressSelected}
+              onRestoreOriginal={handleRestoreOriginalItem}
+              onRestoreOriginalItems={handleRestoreOriginalItems}
+              onDownloadItem={handleDownloadItem}
+              onDownloadOriginalItem={handleDownloadOriginalItem}
+              onDownloadAll={handleDownloadAll}
+              onRemoveItem={handleRemoveItem}
+              onRemoveItems={handleRemoveItems}
+              onClearAll={handleClearAll}
+              onSingleUploadClick={openSingleFilePicker}
+              onBulkUploadClick={openBulkFilePicker}
+              onFilesSelected={handleFilesSelected}
+            />
+          </Suspense>
         )}
 
         {activeSection === 'guide' && (
-          <GuideView onReturnToWorkspace={() => setActiveSection('workspace')} />
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-white py-16 text-xs text-[#6B7280]">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
+                Loading guide…
+              </div>
+            }
+          >
+            <GuideView onReturnToWorkspace={() => setActiveSection('workspace')} />
+          </Suspense>
         )}
       </main>
 
-      <footer className="border-t border-[#E4E7EC] bg-white">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs text-[#6B7280] sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-display font-semibold text-[#111827]">PressFit</span>
+      <footer className="sticky bottom-0 z-30 border-t border-[#E4E7EC] bg-white/95 backdrop-blur-sm">
+        <div
+          className={`mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs text-[#6B7280] sm:px-6 lg:px-8 ${
+            isAppFullscreen ? 'max-w-none' : 'max-w-[1440px]'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="inline-flex items-center gap-1.5 font-display font-semibold text-[#111827]">
+              <BrandMark className="h-4 w-4 shrink-0" />
+              <span>PressDocumentFit</span>
+            </span>
             <span aria-hidden="true">·</span>
-            <span>Browser-local exact target-size PDF compression</span>
+            <span className="hidden md:inline">Browser-local PDF workspace</span>
           </div>
-          <div className="flex flex-wrap items-center gap-5">
+          <nav
+            aria-label="Bottom navigation"
+            className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:gap-x-5"
+          >
             <button
               type="button"
               onClick={() => setActiveSection('product')}
-              className="hover:text-[#111827]"
+              className={
+                activeSection === 'product'
+                  ? 'font-semibold text-[#1D4ED8]'
+                  : 'hover:text-[#111827]'
+              }
             >
               Product
             </button>
             <button
               type="button"
               onClick={() => setActiveSection('workspace')}
-              className="hover:text-[#111827]"
+              className={
+                activeSection === 'workspace'
+                  ? 'font-semibold text-[#1D4ED8]'
+                  : 'hover:text-[#111827]'
+              }
             >
               Compress
             </button>
             <button
               type="button"
               onClick={() => setActiveSection('editor')}
-              className="hover:text-[#111827]"
+              className={
+                activeSection === 'editor'
+                  ? 'font-semibold text-[#1D4ED8]'
+                  : 'hover:text-[#111827]'
+              }
             >
               PDF Editor
             </button>
             <button
               type="button"
               onClick={() => setActiveSection('tools')}
-              className="hover:text-[#111827]"
+              className={
+                activeSection === 'tools'
+                  ? 'font-semibold text-[#1D4ED8]'
+                  : 'hover:text-[#111827]'
+              }
             >
               PDF Tools
             </button>
             <button
               type="button"
               onClick={() => setActiveSection('queue')}
-              className="hover:text-[#111827]"
+              className={
+                activeSection === 'queue'
+                  ? 'font-semibold text-[#1D4ED8]'
+                  : 'hover:text-[#111827]'
+              }
             >
-              Batch Queue
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSection('presets')}
-              className="hover:text-[#111827]"
-            >
-              Presets
+              Files ({queue.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveSection('guide')}
-              className="hover:text-[#111827]"
+              className={
+                activeSection === 'guide'
+                  ? 'font-semibold text-[#1D4ED8]'
+                  : 'hover:text-[#111827]'
+              }
             >
               How It Fits
             </button>
-            <span className="hidden text-[#9CA3AF] sm:inline">·</span>
-            <span>MIT License · No files uploaded</span>
-          </div>
+            <span className="hidden text-[#9CA3AF] xl:inline">·</span>
+            <span className="hidden xl:inline">MIT License · 100% browser-local</span>
+          </nav>
         </div>
       </footer>
     </div>
   );
 }
-

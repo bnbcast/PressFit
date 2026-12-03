@@ -9,12 +9,12 @@ export function GuideView({ onReturnToWorkspace }: GuideViewProps) {
         <div className="max-w-3xl space-y-6">
           <div className="space-y-2">
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#111827] text-balance">
-              How PressFit hits exact KB limits without destroying legibility
+              How PressDocumentFit hits exact KB limits without destroying legibility
             </h1>
             <p className="text-sm leading-relaxed text-[#4B5563]">
               Most PDF compressors only strip document metadata or apply a blind quality
               preset, leaving a 1.8 MB flatbed scan stuck at 1.4 MB—or turning text into
-              unreadable blocks. PressFit solves both resolution and quantization together.
+              unreadable blocks. PressDocumentFit solves both resolution and quantization together.
             </p>
           </div>
 
@@ -24,7 +24,7 @@ export function GuideView({ onReturnToWorkspace }: GuideViewProps) {
                 01. Vector text preservation first
               </h2>
               <p className="mt-1.5 text-sm leading-relaxed text-[#4B5563]">
-                When a PDF already contains selectable vector text and diagrams, PressFit
+                When a PDF already contains selectable vector text and diagrams, PressDocumentFit
                 first compresses object streams and downscales only embedded raster images
                 in-place—leaving all typography sharp at infinite resolution if it fits your
                 target.
@@ -39,7 +39,7 @@ export function GuideView({ onReturnToWorkspace }: GuideViewProps) {
                 JPEG turns 10–20 page scanned documents into blurry 40 DPI blocks at 200 KB.
                 In <strong className="font-semibold text-[#111827]">Auto</strong> or{' '}
                 <strong className="font-semibold text-[#111827]">Crisp B&amp;W</strong>{' '}
-                mode, PressFit uses adaptive local thresholding with native ITU-T T.6 CCITT
+                mode, PressDocumentFit uses adaptive local thresholding with native ITU-T T.6 CCITT
                 Group 4 (1-bit) and 16-color indexed Flate encoding—delivering 2.5× to 3.5×
                 higher pixel resolution with zero JPEG ringing around small text.
               </p>

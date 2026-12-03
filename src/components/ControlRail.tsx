@@ -80,7 +80,7 @@ export function ControlRail({
   return (
     <aside
       aria-label="Compression controls"
-      className="flex flex-col gap-6 rounded-xl border border-[#E4E7EC] bg-white p-5 lg:sticky lg:top-[76px] lg:self-start"
+      className="flex flex-col gap-6 rounded-xl border border-[#E4E7EC] bg-white p-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:self-start"
     >
       <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-4">
         <div className="flex items-center gap-2">

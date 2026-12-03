@@ -6,7 +6,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 const PDFJS_WASM_URL =
   typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
     ? `${import.meta.env.BASE_URL}pdfjs-wasm/`
-    : '/PressFit/pdfjs-wasm/';
+    : '/pdfjs-wasm/';
 
 function yieldToMainThread(): Promise<void> {
   return new Promise((resolve) => {
