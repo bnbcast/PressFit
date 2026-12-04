@@ -4,6 +4,9 @@ import {
   PDFPage,
   PDFString,
   StandardFonts,
+  concatTransformationMatrix,
+  popGraphicsState,
+  pushGraphicsState,
   rgb,
   type PDFFont,
   type RGB,
@@ -124,6 +127,410 @@ export function normalizeFontFamilyName(raw: unknown): PdfFontFamily {
     return 'courier';
   }
   return 'helvetica';
+}
+
+const CSS_BASE_FONT_MAP: Record<PdfFontFamily, string> = {
+  helvetica: 'Arial, Helvetica, "Liberation Sans", sans-serif',
+  times: '"Times New Roman", Times, "Liberation Serif", serif',
+  courier: '"Courier New", Courier, "Liberation Mono", "DejaVu Sans Mono", monospace',
+};
+
+const FONT_COVERAGE_CANVAS_SIZE = 32;
+const fontFaceGlyphCache = new Map<string, boolean>();
+let fontCoverageCanvasA: HTMLCanvasElement | null = null;
+let fontCoverageCanvasB: HTMLCanvasElement | null = null;
+
+function getFontFaceStatus(fontFaceName: string | undefined): 'loaded' | 'loading' | 'none' {
+  if (!fontFaceName || typeof document === 'undefined' || !document.fonts) return 'none';
+  const normalizedTarget = fontFaceName.replace(/^["']|["']$/g, '').trim();
+  if (!normalizedTarget) return 'none';
+  let foundLoading = false;
+  for (const face of document.fonts) {
+    if (face.family.replace(/^["']|["']$/g, '').trim() === normalizedTarget) {
+      if (face.status === 'loaded') return 'loaded';
+      if (face.status === 'loading') foundLoading = true;
+    }
+  }
+  return foundLoading ? 'loading' : 'none';
+}
+
+export function isFontFaceLoadedInDocument(fontFaceName: string | undefined): boolean {
+  return getFontFaceStatus(fontFaceName) !== 'none';
+}
+
+function isCharCoveredByFontFace(fontFaceName: string, ch: string): boolean {
+  const safeFace = fontFaceName.replace(/["']/g, '').trim();
+  if (!safeFace || !ch) return false;
+  const cacheKey = `${safeFace}\0${ch}`;
+  const cached = fontFaceGlyphCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  if (typeof document === 'undefined') {
+    return false;
+  }
+
+  if (!fontCoverageCanvasA) {
+    fontCoverageCanvasA = document.createElement('canvas');
+    fontCoverageCanvasA.width = FONT_COVERAGE_CANVAS_SIZE;
+    fontCoverageCanvasA.height = FONT_COVERAGE_CANVAS_SIZE;
+  }
+  if (!fontCoverageCanvasB) {
+    fontCoverageCanvasB = document.createElement('canvas');
+    fontCoverageCanvasB.width = FONT_COVERAGE_CANVAS_SIZE;
+    fontCoverageCanvasB.height = FONT_COVERAGE_CANVAS_SIZE;
+  }
+  const ctxA = fontCoverageCanvasA.getContext('2d', { willReadFrequently: true });
+  const ctxB = fontCoverageCanvasB.getContext('2d', { willReadFrequently: true });
+  if (!ctxA || !ctxB) return false;
+
+  const fontA = `20px "${safeFace}", "Courier New", monospace`;
+  const fontB = `20px "${safeFace}", "Arial", sans-serif`;
+
+  ctxA.font = fontA;
+  ctxB.font = fontB;
+  const wA = ctxA.measureText(ch).width;
+  const wB = ctxB.measureText(ch).width;
+  const faceReady = getFontFaceStatus(safeFace) === 'loaded';
+  if (Math.abs(wA - wB) > 0.05) {
+    if (faceReady) fontFaceGlyphCache.set(cacheKey, false);
+    return false;
+  }
+
+  ctxA.clearRect(0, 0, FONT_COVERAGE_CANVAS_SIZE, FONT_COVERAGE_CANVAS_SIZE);
+  ctxB.clearRect(0, 0, FONT_COVERAGE_CANVAS_SIZE, FONT_COVERAGE_CANVAS_SIZE);
+  ctxA.fillStyle = '#000000';
+  ctxB.fillStyle = '#000000';
+  ctxA.textBaseline = 'top';
+  ctxB.textBaseline = 'top';
+  ctxA.fillText(ch, 2, 2);
+  ctxB.fillText(ch, 2, 2);
+
+  const dataA = ctxA.getImageData(0, 0, FONT_COVERAGE_CANVAS_SIZE, FONT_COVERAGE_CANVAS_SIZE).data;
+  const dataB = ctxB.getImageData(0, 0, FONT_COVERAGE_CANVAS_SIZE, FONT_COVERAGE_CANVAS_SIZE).data;
+
+  let same = true;
+  for (let i = 3; i < dataA.length; i += 4) {
+    if (Math.abs(dataA[i] - dataB[i]) > 4) {
+      same = false;
+      break;
+    }
+  }
+  if (faceReady) {
+    fontFaceGlyphCache.set(cacheKey, same);
+  }
+  return same;
+}
+
+/**
+ * Checks whether every visible (non-whitespace) glyph in `text` exists inside the
+ * PDF's embedded subset FontFace. If any newly typed character (like "7" in a PDF
+ * subset font that only embedded "2026") is missing, returns false so the editor
+ * renders the entire box uniformly instead of falling back per-character.
+ */
+export function hasFontFaceGlyphCoverage(
+  loadedFontFaceName: string | undefined,
+  text: string
+): boolean {
+  if (!loadedFontFaceName || !text) return false;
+  if (!isFontFaceLoadedInDocument(loadedFontFaceName)) return false;
+
+  for (const ch of text) {
+    if (/\s/.test(ch)) continue;
+    if (!isCharCoveredByFontFace(loadedFontFaceName, ch)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function detectMonospaceViaFontFace(fontFaceName: string): boolean {
+  if (typeof document === 'undefined' || !isFontFaceLoadedInDocument(fontFaceName)) return false;
+  if (!fontCoverageCanvasA) {
+    fontCoverageCanvasA = document.createElement('canvas');
+    fontCoverageCanvasA.width = FONT_COVERAGE_CANVAS_SIZE;
+    fontCoverageCanvasA.height = FONT_COVERAGE_CANVAS_SIZE;
+  }
+  const ctx = fontCoverageCanvasA.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+  const safeFace = fontFaceName.replace(/["']/g, '').trim();
+  ctx.font = `20px "${safeFace}", sans-serif`;
+
+  const pairs: Array<[string, string]> = [
+    ['i', 'W'],
+    ['l', 'M'],
+    ['I', 'M'],
+    ['.', 'W'],
+    [':', 'M'],
+    ['/', 'M'],
+  ];
+  for (const [narrow, wide] of pairs) {
+    if (
+      isCharCoveredByFontFace(safeFace, narrow) &&
+      isCharCoveredByFontFace(safeFace, wide)
+    ) {
+      const wn = ctx.measureText(narrow).width;
+      const ww = ctx.measureText(wide).width;
+      if (ww > 0 && Math.abs(ww - wn) / ww < 0.08) {
+        return true;
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Strips PDF subset prefixes (e.g., "ABCDEF+Calibri-BoldMT") and style suffixes
+ * so we get a clean system/web font name fallback for exact line metrics.
+ */
+export function normalizeDetectedFontCssName(rawName?: string): string {
+  if (!rawName) return '';
+  let name = rawName.replace(/^[A-Z]{6}\+/, '').replace(/["']/g, '').trim();
+  if (!name) return '';
+  name = name.split(',')[0].trim();
+  let prev = '';
+  while (name !== prev) {
+    prev = name;
+    name = name
+      .replace(
+        /(?:[-_\s](?:BoldItalic|BoldOblique|ExtraBold|UltraBold|ExtraLight|UltraLight|SemiBold|DemiBold|Condensed|Bold|Italic|Oblique|Regular|Roman|Book|Medium|Light|Thin|Black|Heavy|Cond|PSMT|MT|PS|BT|Std|\d{3})|(?:BoldItalic|BoldOblique|ExtraBold|UltraBold|ExtraLight|UltraLight|SemiBold|DemiBold|Condensed|Bold|Italic|Oblique|Regular|Medium|Light|Thin|Black|Heavy|Cond|PSMT|MT|PS|BT|Std|\d{3}))$/i,
+        ''
+      )
+      .trim();
+  }
+  if (
+    !name ||
+    /^(g_d\d+_f\d+|f\d+|font\d+|tt\d+|sans-serif|serif|monospace|cursive|fantasy|system-ui|ui-sans-serif|ui-serif|ui-monospace)$/i.test(
+      name
+    )
+  ) {
+    return '';
+  }
+  const lower = name.toLowerCase().replace(/[\s_-]+/g, '');
+  if (lower.includes('timesnewroman') || lower === 'times') return 'Times New Roman';
+  if (lower.includes('liberationmono')) return 'Liberation Mono';
+  if (lower.includes('dejavusansmono')) return 'DejaVu Sans Mono';
+  if (lower.includes('nimbusmono')) return 'Courier New';
+  if (lower.includes('couriernew') || lower === 'courier' || lower === 'courierstd') {
+    return 'Courier New';
+  }
+  if (lower.includes('liberationsans')) return 'Liberation Sans';
+  if (lower.includes('liberationserif')) return 'Liberation Serif';
+  if (lower.includes('dejavusans')) return 'DejaVu Sans';
+  if (lower.includes('dejavuserif')) return 'DejaVu Serif';
+  if (lower.includes('arialnarrow')) return 'Arial Narrow';
+  if (lower.includes('arialblack')) return 'Arial Black';
+  if (lower.includes('arial')) return 'Arial';
+  if (lower.includes('calibri')) return 'Calibri';
+  if (lower.includes('cambria')) return 'Cambria';
+  if (lower.includes('candara')) return 'Candara';
+  if (lower.includes('consolas')) return 'Consolas';
+  if (lower.includes('corbel')) return 'Corbel';
+  if (lower.includes('garamond')) return 'Garamond';
+  if (lower.includes('georgia')) return 'Georgia';
+  if (lower.includes('helveticaneue')) return 'Helvetica Neue';
+  if (lower.includes('helvetica')) return 'Helvetica';
+  if (lower.includes('sourcesanspro')) return 'Source Sans Pro';
+  if (lower.includes('sourcesans3')) return 'Source Sans 3';
+  if (lower.includes('sourceserifpro')) return 'Source Serif Pro';
+  if (lower.includes('sourcecodepro')) return 'Source Code Pro';
+  if (lower.includes('opensans')) return 'Open Sans';
+  if (lower.includes('ptsans')) return 'PT Sans';
+  if (lower.includes('ptserif')) return 'PT Serif';
+  if (lower.includes('ibmplexsans')) return 'IBM Plex Sans';
+  if (lower.includes('ibmplexserif')) return 'IBM Plex Serif';
+  if (lower.includes('ibmplexmono')) return 'IBM Plex Mono';
+  if (lower.includes('notosans')) return 'Noto Sans';
+  if (lower.includes('notoserif')) return 'Noto Serif';
+  if (lower.includes('palatinolinotype')) return 'Palatino Linotype';
+  if (lower.includes('bookantiqua')) return 'Book Antiqua';
+  if (lower.includes('centurygothic')) return 'Century Gothic';
+  if (lower.includes('lucidaconsole')) return 'Lucida Console';
+  if (lower.includes('verdana')) return 'Verdana';
+  if (lower.includes('tahoma')) return 'Tahoma';
+  if (lower.includes('trebuchet')) return 'Trebuchet MS';
+  if (lower.includes('segoe')) return 'Segoe UI';
+  if (lower.includes('roboto')) return 'Roboto';
+  if (lower.includes('inter')) return 'Inter';
+  if (lower.includes('lato')) return 'Lato';
+  if (lower.includes('poppins')) return 'Poppins';
+  if (lower.includes('montserrat')) return 'Montserrat';
+  if (lower.includes('aptos')) return 'Aptos';
+
+  // Split CamelCase font identifiers (e.g. "WorkSans" -> "Work Sans") so OS font lookup succeeds
+  return name.replace(/([a-z])([A-Z])/g, '$1 $2').trim();
+}
+
+const METRIC_EQUIVALENT_WEB_FONTS: Record<string, string[]> = {
+  'Source Sans Pro': ['"Source Sans 3"'],
+  'Source Serif Pro': ['"Source Serif 4"'],
+  Calibri: ['"Carlito"'],
+  Cambria: ['"Caladea"'],
+  'Times New Roman': ['"Caladea"'],
+  'Source Code Pro': ['"JetBrains Mono"'],
+};
+
+export function buildMatchedFontFamilyStack(
+  fontFamily: PdfFontFamily,
+  detectedFontName?: string,
+  loadedFontFaceName?: string
+): string {
+  const parts: string[] = [];
+  if (loadedFontFaceName) {
+    parts.push(`"${loadedFontFaceName.replace(/["']/g, '')}"`);
+  }
+  const cleanDetected = normalizeDetectedFontCssName(detectedFontName);
+  const baseStack = CSS_BASE_FONT_MAP[fontFamily];
+  if (
+    cleanDetected &&
+    !baseStack.toLowerCase().startsWith(`"${cleanDetected.toLowerCase()}"`) &&
+    !baseStack.toLowerCase().startsWith(`${cleanDetected.toLowerCase()},`)
+  ) {
+    parts.push(`"${cleanDetected}"`);
+  }
+  if (cleanDetected && METRIC_EQUIVALENT_WEB_FONTS[cleanDetected]) {
+    for (const eq of METRIC_EQUIVALENT_WEB_FONTS[cleanDetected]) {
+      parts.push(eq);
+    }
+  }
+  parts.push(baseStack);
+  return parts.join(', ');
+}
+
+export function measureCssBaselineRatio(fontCss: string, lineHeightRatio = 1.12): number {
+  if (typeof document === 'undefined') return 0.89;
+  if (!fontCoverageCanvasA) {
+    fontCoverageCanvasA = document.createElement('canvas');
+    fontCoverageCanvasA.width = FONT_COVERAGE_CANVAS_SIZE;
+    fontCoverageCanvasA.height = FONT_COVERAGE_CANVAS_SIZE;
+  }
+  const ctx = fontCoverageCanvasA.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return 0.89;
+  const testSize = 40;
+  ctx.font = fontCss.replace(/\b\d+(?:\.\d+)?px\b/, `${testSize}px`);
+  const m = ctx.measureText('Hg');
+  if (
+    typeof m.fontBoundingBoxAscent === 'number' &&
+    typeof m.fontBoundingBoxDescent === 'number' &&
+    m.fontBoundingBoxAscent > 0
+  ) {
+    const contentH = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+    const halfLeading = (lineHeightRatio * testSize - contentH) / 2;
+    const ratio = (halfLeading + m.fontBoundingBoxAscent) / testSize;
+    if (ratio > 0.65 && ratio < 1.15) return ratio;
+  }
+  return 0.89;
+}
+
+export interface FontFallbackCompensation {
+  fallbackFontSizePt?: number;
+  fallbackScaleX?: number;
+  fallbackLetterSpacingEm?: number;
+}
+
+/**
+ * Computes optical cap-height and width/scale compensation for the fallback CSS font stack
+ * so switching away from an embedded PDF subset font keeps exact visual size and width.
+ */
+export function computeFontFallbackCompensation(params: {
+  text: string;
+  targetWidthPt: number;
+  fontSizePt: number;
+  fontFamily: PdfFontFamily;
+  detectedFontName?: string;
+  loadedFontFaceName?: string;
+  bold: boolean;
+  italic: boolean;
+  baseScaleX?: number;
+}): FontFallbackCompensation {
+  const {
+    text,
+    targetWidthPt,
+    fontSizePt,
+    fontFamily,
+    detectedFontName,
+    loadedFontFaceName,
+    bold,
+    italic,
+    baseScaleX = 1,
+  } = params;
+  if (typeof document === 'undefined' || !text.trim() || targetWidthPt <= 0 || fontSizePt <= 0) {
+    return {};
+  }
+  if (!fontCoverageCanvasA) {
+    fontCoverageCanvasA = document.createElement('canvas');
+    fontCoverageCanvasA.width = FONT_COVERAGE_CANVAS_SIZE;
+    fontCoverageCanvasA.height = FONT_COVERAGE_CANVAS_SIZE;
+  }
+  const ctx = fontCoverageCanvasA.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return {};
+
+  const fallbackStack = buildMatchedFontFamilyStack(fontFamily, detectedFontName, undefined);
+  const weightPrefix = `${italic ? 'italic ' : ''}${bold ? '700 ' : '400 '}`;
+  let fallbackFontSizePt: number | undefined;
+
+  if (loadedFontFaceName && isFontFaceLoadedInDocument(loadedFontFaceName)) {
+    const safeFace = loadedFontFaceName.replace(/["']/g, '').trim();
+    const preferredProbes = ['H', 'E', 'M', 'A', 'B', 'K', 'N', 'R', 'S', 'T', '0', '8'];
+    let probe = preferredProbes.find((c) => text.includes(c) && isCharCoveredByFontFace(safeFace, c));
+    if (!probe) {
+      for (const ch of text) {
+        if (/[A-Z0-9]/.test(ch) && isCharCoveredByFontFace(safeFace, ch)) {
+          probe = ch;
+          break;
+        }
+      }
+    }
+    if (probe) {
+      const testPx = 40;
+      ctx.font = `${testPx}px "${safeFace}", ${fallbackStack}`;
+      const faceAscent = ctx.measureText(probe).actualBoundingBoxAscent;
+      ctx.font = `${weightPrefix}${testPx}px ${fallbackStack}`;
+      const fbAscent = ctx.measureText(probe).actualBoundingBoxAscent;
+      if (faceAscent > 8 && fbAscent > 8) {
+        const heightRatio = faceAscent / fbAscent;
+        if (Math.abs(heightRatio - 1) > 0.045) {
+          const clampedRatio = Math.max(0.84, Math.min(1.15, heightRatio));
+          fallbackFontSizePt = Math.max(6, Number((fontSizePt * clampedRatio).toFixed(2)));
+        }
+      }
+    }
+  }
+
+  const effectiveSizePt = fallbackFontSizePt ?? fontSizePt;
+  ctx.font = `${weightPrefix}${effectiveSizePt}px ${fallbackStack}`;
+  const fallbackWidthPt = ctx.measureText(text).width;
+  if (fallbackWidthPt <= 0) {
+    return { fallbackFontSizePt };
+  }
+
+  const widthRatio = targetWidthPt / fallbackWidthPt;
+  let fallbackScaleX: number | undefined;
+  let fallbackLetterSpacingEm: number | undefined;
+
+  if (Math.abs(widthRatio - 1) > 0.025) {
+    const targetScale = Math.max(0.75, Math.min(1.22, widthRatio));
+    if (Math.abs(targetScale - 1) > 0.025) {
+      fallbackScaleX = Number(targetScale.toFixed(3));
+    }
+  } else if (baseScaleX !== 1) {
+    fallbackScaleX = baseScaleX;
+  }
+
+  if (fallbackScaleX === undefined && text.length >= 2) {
+    const deltaPerCharPt = (targetWidthPt - fallbackWidthPt) / Math.max(1, text.length - 1);
+    const rawEm = deltaPerCharPt / Math.max(6, effectiveSizePt);
+    const clampedEm = Math.max(-0.02, Math.min(0.02, rawEm));
+    if (Math.abs(clampedEm) >= 0.002) {
+      fallbackLetterSpacingEm = Number(clampedEm.toFixed(4));
+    }
+  }
+
+  return {
+    fallbackFontSizePt,
+    fallbackScaleX,
+    fallbackLetterSpacingEm,
+  };
 }
 
 export function parseFontSizePt(raw: unknown, fallback: number): number {
@@ -1353,10 +1760,14 @@ export async function applyAnnotationsToPdf(
       }
       const font = pickFont(registry, annot.fontFamily, annot.bold, annot.italic);
       const color = parseHexColorRgb(annot.color, '#111827');
+      const exportSizePt = annot.fallbackFontSizePt ?? annot.fontSizePt;
+      const rawScaleX = annot.scaleX ?? 1;
+      const activeScaleX =
+        Math.abs(rawScaleX - 1) > 0.02 ? Math.max(0.6, Math.min(1.4, rawScaleX)) : 1;
       const cleanLines = sanitizePdfText(annot.text).split('\n');
       const isMultiLineOrList =
         cleanLines.length > 1 || Boolean(parseListPrefix(annot.text));
-      const lineStep = annot.fontSizePt * (isMultiLineOrList ? 1.48 : 1.18);
+      const lineStep = exportSizePt * (isMultiLineOrList ? 1.48 : 1.18);
       let yTop = annot.yPt;
 
       for (const rawLine of cleanLines) {
@@ -1365,7 +1776,7 @@ export async function applyAnnotationsToPdf(
             {
               text: rawLine,
               fontFamily: annot.fontFamily,
-              fontSizePt: annot.fontSizePt,
+              fontSizePt: exportSizePt,
               bold: annot.bold,
               italic: annot.italic,
               underline: annot.underline,
@@ -1378,28 +1789,38 @@ export async function applyAnnotationsToPdf(
               href: null,
             },
           ],
-          Math.max(40, annot.widthPt),
+          Math.max(40, annot.widthPt / activeScaleX),
           registry,
-          annot.fontSizePt
+          exportSizePt
         );
         for (const wl of wrapped) {
           const lineText = wl.tokens.map((t) => t.text).join('');
-          const baselineY = pageHeight - yTop - annot.fontSizePt * 0.88;
+          const baselineY = pageHeight - yTop - exportSizePt * 0.88;
           if (lineText) {
-            const tw = font.widthOfTextAtSize(lineText, annot.fontSizePt);
+            const rawTw = font.widthOfTextAtSize(lineText, exportSizePt);
+            const tw = rawTw * activeScaleX;
             let drawX = annot.xPt;
             if (annot.align === 'center') {
               drawX = annot.xPt + Math.max(0, (annot.widthPt - tw) / 2);
             } else if (annot.align === 'right') {
               drawX = annot.xPt + Math.max(0, annot.widthPt - tw);
             }
+            if (activeScaleX !== 1) {
+              page.pushOperators(
+                pushGraphicsState(),
+                concatTransformationMatrix(activeScaleX, 0, 0, 1, drawX * (1 - activeScaleX), 0)
+              );
+            }
             page.drawText(lineText, {
               x: drawX,
               y: baselineY,
-              size: annot.fontSizePt,
+              size: exportSizePt,
               font,
               color,
             });
+            if (activeScaleX !== 1) {
+              page.pushOperators(popGraphicsState());
+            }
             if (annot.underline) {
               page.drawLine({
                 start: { x: drawX, y: baselineY - 1.5 },
@@ -1410,8 +1831,8 @@ export async function applyAnnotationsToPdf(
             }
             if (annot.strike) {
               page.drawLine({
-                start: { x: drawX, y: baselineY + annot.fontSizePt * 0.32 },
-                end: { x: drawX + tw, y: baselineY + annot.fontSizePt * 0.32 },
+                start: { x: drawX, y: baselineY + exportSizePt * 0.32 },
+                end: { x: drawX + tw, y: baselineY + exportSizePt * 0.32 },
                 thickness: 0.7,
                 color,
               });
@@ -1429,10 +1850,14 @@ export async function applyAnnotationsToPdf(
       }
       const font = pickFont(registry, annot.fontFamily, annot.bold, annot.italic);
       const color = parseHexColorRgb(annot.color, '#111827');
+      const exportSizePt = annot.fallbackFontSizePt ?? annot.fontSizePt;
+      const rawScaleX = annot.scaleX ?? 1;
+      const activeScaleX =
+        Math.abs(rawScaleX - 1) > 0.02 ? Math.max(0.6, Math.min(1.4, rawScaleX)) : 1;
       const splitLines = sanitizePdfText(annot.text).split('\n');
       const isMultiLineOrList =
         splitLines.length > 1 || Boolean(parseListPrefix(annot.text));
-      const lineStep = annot.fontSizePt * (isMultiLineOrList ? 1.48 : 1.3);
+      const lineStep = exportSizePt * (isMultiLineOrList ? 1.48 : 1.3);
       const wrappedLines: string[] = [];
       for (const rawLine of splitLines) {
         const wrapped = wrapInlineRuns(
@@ -1440,7 +1865,7 @@ export async function applyAnnotationsToPdf(
             {
               text: rawLine,
               fontFamily: annot.fontFamily,
-              fontSizePt: annot.fontSizePt,
+              fontSizePt: exportSizePt,
               bold: annot.bold,
               italic: annot.italic,
               underline: annot.underline,
@@ -1453,9 +1878,9 @@ export async function applyAnnotationsToPdf(
               href: null,
             },
           ],
-          Math.max(40, annot.widthPt - 6),
+          Math.max(40, (annot.widthPt - 6) / activeScaleX),
           registry,
-          annot.fontSizePt
+          exportSizePt
         );
         for (const wl of wrapped) {
           wrappedLines.push(wl.tokens.map((t) => t.text).join(''));
@@ -1463,7 +1888,7 @@ export async function applyAnnotationsToPdf(
       }
 
       if (annot.backgroundColor) {
-        const boxHeight = Math.max(annot.fontSizePt + 8, wrappedLines.length * lineStep + 6);
+        const boxHeight = Math.max(exportSizePt + 8, wrappedLines.length * lineStep + 6);
         page.drawRectangle({
           x: annot.xPt - 3,
           y: pageHeight - annot.yPt - boxHeight + 2,
@@ -1475,22 +1900,32 @@ export async function applyAnnotationsToPdf(
 
       let yTop = annot.yPt;
       for (const lineText of wrappedLines) {
-        const tw = font.widthOfTextAtSize(lineText, annot.fontSizePt);
+        const rawTw = font.widthOfTextAtSize(lineText, exportSizePt);
+        const tw = rawTw * activeScaleX;
         let drawX = annot.xPt;
         if (annot.align === 'center') {
           drawX = annot.xPt + Math.max(0, (annot.widthPt - tw) / 2);
         } else if (annot.align === 'right') {
           drawX = annot.xPt + Math.max(0, annot.widthPt - tw);
         }
-        const baselineY = pageHeight - yTop - annot.fontSizePt * 0.88;
+        const baselineY = pageHeight - yTop - exportSizePt * 0.88;
         if (lineText) {
+          if (activeScaleX !== 1) {
+            page.pushOperators(
+              pushGraphicsState(),
+              concatTransformationMatrix(activeScaleX, 0, 0, 1, drawX * (1 - activeScaleX), 0)
+            );
+          }
           page.drawText(lineText, {
             x: drawX,
             y: baselineY,
-            size: annot.fontSizePt,
+            size: exportSizePt,
             font,
             color,
           });
+          if (activeScaleX !== 1) {
+            page.pushOperators(popGraphicsState());
+          }
           if (annot.underline) {
             page.drawLine({
               start: { x: drawX, y: baselineY - 1.5 },
@@ -1501,8 +1936,8 @@ export async function applyAnnotationsToPdf(
           }
           if (annot.strike) {
             page.drawLine({
-              start: { x: drawX, y: baselineY + annot.fontSizePt * 0.32 },
-              end: { x: drawX + tw, y: baselineY + annot.fontSizePt * 0.32 },
+              start: { x: drawX, y: baselineY + exportSizePt * 0.32 },
+              end: { x: drawX + tw, y: baselineY + exportSizePt * 0.32 },
               thickness: 0.7,
               color,
             });
@@ -1750,11 +2185,14 @@ export function replaceAllInPdfPages(
         maskHeightPt: run.heightPt,
         maskColor: run.backgroundColor ?? '#FFFFFF',
         xPt: run.xPt,
-        yPt: run.yPt,
+        yPt: run.baselineYPt !== undefined ? Math.max(0, run.baselineYPt - run.fontSizePt * 0.89) : run.yPt,
         widthPt: Math.max(run.widthPt + 40, 140),
         text: run.text.replace(regex, replacement),
         fontSizePt: run.fontSizePt,
         fontFamily: run.fontFamily,
+        detectedFontName: run.detectedFontName,
+        loadedFontFaceName: run.loadedFontFaceName,
+        scaleX: run.scaleX,
         bold: Boolean(run.bold),
         italic: Boolean(run.italic),
         underline: false,

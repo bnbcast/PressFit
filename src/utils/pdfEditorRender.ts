@@ -7,7 +7,20 @@ import type {
   LoadedEditablePdfPage,
   PdfFontFamily,
 } from '../types/editor';
-import { wrapImageBytesAsPdf } from './pdfEditorCore';
+import {
+  buildMatchedFontFamilyStack,
+  detectMonospaceViaFontFace,
+  hasFontFaceGlyphCoverage,
+  isFontFaceLoadedInDocument,
+  normalizeDetectedFontCssName,
+  wrapImageBytesAsPdf,
+} from './pdfEditorCore';
+
+export {
+  buildMatchedFontFamilyStack,
+  hasFontFaceGlyphCoverage,
+  normalizeDetectedFontCssName,
+};
 
 if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -56,6 +69,12 @@ interface PdfJsFontObj {
   bold?: boolean;
   black?: boolean;
   italic?: boolean;
+  isMonospace?: boolean;
+  fixedPitch?: boolean;
+  isSerifFont?: boolean;
+  isSymbolicFont?: boolean;
+  ascent?: number;
+  descent?: number;
   missingFile?: boolean;
   isInvalidPDFjsFont?: boolean;
   cssFontInfo?: {
@@ -65,81 +84,13 @@ interface PdfJsFontObj {
   };
 }
 
-const CSS_BASE_FONT_MAP: Record<PdfFontFamily, string> = {
-  helvetica: 'Arial, Helvetica, "Liberation Sans", sans-serif',
-  times: '"Times New Roman", Times, "Liberation Serif", serif',
-  courier: '"Courier New", Courier, "Liberation Mono", monospace',
-};
-
-/**
- * Strips PDF subset prefixes (e.g., "ABCDEF+Calibri-Bold") and style suffixes
- * so we get a clean system/web font name fallback for exact line metrics.
- */
-export function normalizeDetectedFontCssName(rawName?: string): string {
-  if (!rawName) return '';
-  let name = rawName.replace(/^[A-Z]{6}\+/, '').replace(/["']/g, '').trim();
-  if (!name) return '';
-  // Remove PostScript MT/PS suffix noise and comma style attributes
-  name = name.split(',')[0].trim();
-  name = name
-    .replace(/[-_](BoldItalic|BoldOblique|Bold|Italic|Oblique|Regular|Medium|SemiBold|DemiBold|Light|Thin|Black|PSMT|MT|PS)$/i, '')
-    .trim();
-  if (!name || /^(g_d\d+_f\d+|f\d+|font\d+)$/i.test(name)) {
-    return '';
-  }
-  const lower = name.toLowerCase();
-  if (lower.includes('timesnewroman')) return 'Times New Roman';
-  if (lower.includes('arial')) return 'Arial';
-  if (lower.includes('calibri')) return 'Calibri';
-  if (lower.includes('cambria')) return 'Cambria';
-  if (lower.includes('garamond')) return 'Garamond';
-  if (lower.includes('georgia')) return 'Georgia';
-  if (lower.includes('couriernew')) return 'Courier New';
-  if (lower.includes('helvetica')) return 'Helvetica';
-  if (lower.includes('verdana')) return 'Verdana';
-  if (lower.includes('tahoma')) return 'Tahoma';
-  if (lower.includes('trebuchet')) return 'Trebuchet MS';
-  if (lower.includes('segoe')) return 'Segoe UI';
-  if (lower.includes('roboto')) return 'Roboto';
-  if (lower.includes('inter')) return 'Inter';
-  return name;
-}
-
-export function buildMatchedFontFamilyStack(
-  fontFamily: PdfFontFamily,
-  detectedFontName?: string,
-  loadedFontFaceName?: string
-): string {
-  const parts: string[] = [];
-  if (loadedFontFaceName) {
-    parts.push(`"${loadedFontFaceName.replace(/["']/g, '')}"`);
-  }
-  const cleanDetected = normalizeDetectedFontCssName(detectedFontName);
-  if (cleanDetected) {
-    parts.push(`"${cleanDetected}"`);
-  }
-  parts.push(CSS_BASE_FONT_MAP[fontFamily]);
-  return parts.join(', ');
-}
-
-function isFontFaceLoadedInDocument(fontFaceName: string | undefined): boolean {
-  if (!fontFaceName || typeof document === 'undefined' || !document.fonts) return false;
-  for (const face of document.fonts) {
-    if (
-      face.family.replace(/^["']|["']$/g, '') === fontFaceName &&
-      (face.status === 'loaded' || face.status === 'loading')
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
 
 function guessFontInfo(
   fontName: string | undefined,
   styleInfo: TextStyleInfo | undefined,
   fontObj: PdfJsFontObj | null | undefined,
-  transform: number[]
+  vt: number[],
+  t: number[]
 ): {
   fontFamily: PdfFontFamily;
   bold: boolean;
@@ -152,8 +103,29 @@ function guessFontInfo(
   const cssFamily = fontObj?.cssFontInfo?.fontFamily ?? '';
   const combined = `${fontName ?? ''} ${styleInfo?.fontFamily ?? ''} ${resolvedFontObjName ?? ''} ${cssFamily} ${fontObj?.fallbackName ?? ''}`.toLowerCase();
 
+  const candidateLoadedName =
+    fontObj && !fontObj.missingFile && !fontObj.isInvalidPDFjsFont
+      ? fontObj.loadedName || fontName
+      : undefined;
+  const loadedFontFaceName = isFontFaceLoadedInDocument(candidateLoadedName)
+    ? candidateLoadedName
+    : undefined;
+
   let fontFamily: PdfFontFamily = 'helvetica';
   if (
+    Boolean(fontObj?.isMonospace || fontObj?.fixedPitch) ||
+    fontObj?.fallbackName === 'monospace' ||
+    combined.includes('cour') ||
+    combined.includes('mono') ||
+    combined.includes('consol') ||
+    combined.includes('menlo') ||
+    combined.includes('code') ||
+    combined.includes('inconsolata') ||
+    combined.includes('fixed')
+  ) {
+    fontFamily = 'courier';
+  } else if (
+    Boolean(fontObj?.isSerifFont) ||
     fontObj?.fallbackName === 'serif' ||
     ((combined.includes('times') ||
       combined.includes('serif') ||
@@ -168,15 +140,7 @@ function guessFontInfo(
       !combined.includes('sans'))
   ) {
     fontFamily = 'times';
-  } else if (
-    fontObj?.fallbackName === 'monospace' ||
-    combined.includes('cour') ||
-    combined.includes('mono') ||
-    combined.includes('consol') ||
-    combined.includes('menlo') ||
-    combined.includes('code') ||
-    combined.includes('inconsolata')
-  ) {
+  } else if (loadedFontFaceName && detectMonospaceViaFontFace(loadedFontFaceName)) {
     fontFamily = 'courier';
   }
 
@@ -187,8 +151,8 @@ function guessFontInfo(
     combined.includes('semibold') ||
     combined.includes('demi') ||
     combined.includes('extrabold') ||
-    /[-_]bd($|[^a-z])/.test(combined) ||
-    /-b($|[^a-z])/.test(combined) ||
+    combined.includes('ultrabold') ||
+    /[-_](bd|b|600|700|800|900)($|[^a-z0-9])/.test(combined) ||
     /,bold/.test(combined);
 
   const nameIndicatesRegular =
@@ -196,7 +160,8 @@ function guessFontInfo(
     combined.includes('roman') ||
     combined.includes('book') ||
     combined.includes('light') ||
-    combined.includes('thin');
+    combined.includes('thin') ||
+    /[-_](400|300)($|[^a-z0-9])/.test(combined);
 
   const bold = Boolean(
     fontObj?.bold ||
@@ -205,38 +170,59 @@ function guessFontInfo(
       nameIndicatesBold
   );
 
-  // Detect italic from PDF.js font object, font name, or affine shear (transform[2] / transform[3])
-  const shearRatio =
-    Math.abs(transform[3]) > 0.01 ? Math.abs(transform[2] / transform[3]) : 0;
+  // Detect italic from PDF.js font object, font name, or rotation-safe affine shear angle
+  const hNorm = Math.hypot(vt[0], vt[1]) || 1;
+  const vNorm = Math.hypot(vt[2], vt[3]) || 1;
+  const nonOrthoCos = Math.abs((vt[0] * vt[2] + vt[1] * vt[3]) / (hNorm * vNorm));
+  const rawShear = Math.abs(t[3]) > 0.01 ? Math.abs(t[2] / t[3]) : 0;
   const italic = Boolean(
     fontObj?.italic ||
       fontObj?.cssFontInfo?.italic ||
       combined.includes('italic') ||
       combined.includes('oblique') ||
       combined.includes('slant') ||
-      /[-_]it($|[^a-z])/.test(combined) ||
-      shearRatio > 0.1
+      /[-_](it|ob)($|[^a-z])/.test(combined) ||
+      nonOrthoCos > 0.1 ||
+      (t[1] === 0 && rawShear > 0.1)
   );
 
-  const candidateLoadedName =
-    fontObj && !fontObj.missingFile && !fontObj.isInvalidPDFjsFont
-      ? fontObj.loadedName || fontName
-      : undefined;
-  const loadedFontFaceName = isFontFaceLoadedInDocument(candidateLoadedName)
-    ? candidateLoadedName
-    : undefined;
+  // Pick the first font candidate that resolves cleanly to a real font family name
+  const candidates = [resolvedFontObjName, cssFamily, styleInfo?.fontFamily, fontName];
+  const informativeName =
+    candidates.find((c) => Boolean(normalizeDetectedFontCssName(c))) ||
+    resolvedFontObjName ||
+    styleInfo?.fontFamily ||
+    fontName ||
+    'Helvetica';
+
+  const cleanNormalizedName = normalizeDetectedFontCssName(resolvedFontObjName || fontName);
+  const isExplicitStandardRegular = Boolean(
+    !bold &&
+      !fontObj?.bold &&
+      !fontObj?.black &&
+      !fontObj?.cssFontInfo?.bold &&
+      ((resolvedFontObjName &&
+        /^(?:[A-Z]{6}\+)?(?:Helvetica|Courier|Times-Roman|Times|ArialMT|TimesNewRomanPSMT|CourierNewPSMT)$/i.test(
+          resolvedFontObjName.trim()
+        )) ||
+        (cleanNormalizedName &&
+          /^(?:Helvetica|Courier New|Times New Roman|Arial)$/i.test(cleanNormalizedName) &&
+          !nameIndicatesBold))
+  );
 
   return {
     fontFamily,
     bold,
     italic,
-    detectedFontName: resolvedFontObjName || styleInfo?.fontFamily || fontName || 'Helvetica',
+    detectedFontName: informativeName,
     loadedFontFaceName,
     hasExplicitWeight: Boolean(
-      fontObj?.bold !== undefined ||
-        fontObj?.black !== undefined ||
+      fontObj?.bold === true ||
+        fontObj?.black === true ||
+        fontObj?.cssFontInfo?.bold === true ||
         nameIndicatesBold ||
-        nameIndicatesRegular
+        nameIndicatesRegular ||
+        isExplicitStandardRegular
     ),
   };
 }
@@ -253,7 +239,8 @@ export function sampleRegionColorsFromCanvas(
   xPt: number,
   yPt: number,
   widthPt: number,
-  heightPt: number
+  heightPt: number,
+  fontSizePt?: number
 ): { backgroundColor: string; inkColor: string; boldHint: boolean } {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx || pageWidthPt <= 0 || pageHeightPt <= 0) {
@@ -280,48 +267,66 @@ export function sampleRegionColorsFromCanvas(
 
   const imgData = ctx.getImageData(sx, sy, sw, sh).data;
 
-  // Sample perimeter pixels (outside the tight text rect) to estimate background fill
-  const bgR: number[] = [];
-  const bgG: number[] = [];
-  const bgB: number[] = [];
-
   const innerLeft = rx - sx;
   const innerTop = ry - sy;
   const innerRight = innerLeft + rw;
   const innerBottom = innerTop + rh;
 
-  const step = Math.max(1, Math.floor(Math.max(sw, sh) / 48));
-  for (let py = 0; py < sh; py += step) {
-    for (let px = 0; px < sw; px += step) {
-      const isPerimeter =
-        px < innerLeft || px >= innerRight || py < innerTop || py >= innerBottom;
-      if (!isPerimeter) continue;
+  // Sample strictly within the same horizontal text band (mid-height interior + left/right flanks)
+  // so striped table rows and horizontal borders above/below never contaminate background color.
+  const bandTop = Math.max(0, Math.min(sh - 1, Math.floor(innerTop + rh * 0.18)));
+  const bandBottom = Math.max(bandTop + 1, Math.min(sh, Math.ceil(innerBottom - rh * 0.18)));
+  const flankPadX = Math.max(3, Math.round(scaleX * 4));
+  const bandLeft = Math.max(0, innerLeft - flankPadX);
+  const bandRight = Math.min(sw, innerRight + flankPadX);
+
+  const buckets = new Map<
+    string,
+    { count: number; rSum: number; gSum: number; bSum: number; rs: number[]; gs: number[]; bs: number[] }
+  >();
+  const hStep = Math.max(1, Math.floor((bandRight - bandLeft) / 96));
+  const vStep = Math.max(1, Math.floor((bandBottom - bandTop) / 14));
+
+  for (let py = bandTop; py < bandBottom; py += vStep) {
+    for (let px = bandLeft; px < bandRight; px += hStep) {
       const idx = (py * sw + px) * 4;
-      bgR.push(imgData[idx]);
-      bgG.push(imgData[idx + 1]);
-      bgB.push(imgData[idx + 2]);
+      const r = imgData[idx];
+      const g = imgData[idx + 1];
+      const b = imgData[idx + 2];
+      // Quantize by 6 levels so JPEG/AA micro-noise stays in one clean background cluster
+      const key = `${Math.round(r / 6)}_${Math.round(g / 6)}_${Math.round(b / 6)}`;
+      let entry = buckets.get(key);
+      if (!entry) {
+        entry = { count: 0, rSum: 0, gSum: 0, bSum: 0, rs: [], gs: [], bs: [] };
+        buckets.set(key, entry);
+      }
+      // Weight left/right clean flanks slightly higher than glyph interior
+      const isFlank = px < innerLeft || px >= innerRight;
+      const weight = isFlank ? 2 : 1;
+      entry.count += weight;
+      entry.rSum += r * weight;
+      entry.gSum += g * weight;
+      entry.bSum += b * weight;
+      entry.rs.push(r);
+      entry.gs.push(g);
+      entry.bs.push(b);
     }
   }
 
-  // Fallback to box corners if box touches canvas edge with no perimeter
-  if (bgR.length < 4) {
-    const corners = [
-      [0, 0],
-      [sw - 1, 0],
-      [0, sh - 1],
-      [sw - 1, sh - 1],
-    ];
-    for (const [cx, cy] of corners) {
-      const idx = (cy * sw + cx) * 4;
-      bgR.push(imgData[idx]);
-      bgG.push(imgData[idx + 1]);
-      bgB.push(imgData[idx + 2]);
+  let mBgR = 255;
+  let mBgG = 255;
+  let mBgB = 255;
+  if (buckets.size > 0) {
+    let bestBucket = Array.from(buckets.values())[0];
+    for (const bucket of buckets.values()) {
+      if (bucket.count > bestBucket.count) {
+        bestBucket = bucket;
+      }
     }
+    mBgR = median(bestBucket.rs);
+    mBgG = median(bestBucket.gs);
+    mBgB = median(bestBucket.bs);
   }
-
-  let mBgR = median(bgR);
-  let mBgG = median(bgG);
-  let mBgB = median(bgB);
 
   // Snap near-pure white paper (#FAFAFA..#FFFFFF) to crisp #FFFFFF
   if (mBgR >= 248 && mBgG >= 248 && mBgB >= 248) {
@@ -370,11 +375,51 @@ export function sampleRegionColorsFromCanvas(
     }
   }
 
-  const inkDensity = sampledInteriorCount > 0 ? strongInkCount / sampledInteriorCount : 0;
+  // Measure scale-invariant core stem thickness for bold detection when PDF metadata lacks weight flags
+  let boldHint = false;
+  const emPx = Math.max(8, (fontSizePt ?? heightPt / 1.15) * scaleY);
+  if (emPx >= 16 && inkPixels.length >= 10 && sampledInteriorCount > 0) {
+    const maxDist = inkPixels[0].dist;
+    const halfMaxDist = Math.max(54, maxDist * 0.56);
+    const maxStemPx = emPx * 0.36;
+    const strokeRuns: number[] = [];
+    const scanRight = Math.min(sh > 0 ? sw : innerRight, Math.min(innerRight, innerLeft + 360));
+    const yStart = Math.max(0, innerTop);
+    const yEnd = Math.min(sh, innerBottom);
+    const xStart = Math.max(0, innerLeft);
+    let coreInkCount = 0;
+
+    for (let py = yStart; py < yEnd; py++) {
+      let run = 0;
+      for (let px = xStart; px < scanRight; px++) {
+        const idx = (py * sw + px) * 4;
+        const d = Math.hypot(imgData[idx] - mBgR, imgData[idx + 1] - mBgG, imgData[idx + 2] - mBgB);
+        if (d >= halfMaxDist) {
+          coreInkCount++;
+          run++;
+        } else if (run > 0) {
+          if (run <= maxStemPx) strokeRuns.push(run);
+          run = 0;
+        }
+      }
+      if (run > 0 && run <= maxStemPx) strokeRuns.push(run);
+    }
+
+    const coreDensity = coreInkCount / Math.max(1, (yEnd - yStart) * Math.max(1, scanRight - xStart));
+    if (coreDensity > 0.45) {
+      boldHint = true;
+    } else if (strokeRuns.length >= 16) {
+      const medStroke = median(strokeRuns);
+      if (medStroke / emPx >= 0.148) {
+        boldHint = true;
+      }
+    }
+  }
+
   return {
     backgroundColor,
     inkColor,
-    boldHint: inkDensity > 0.42,
+    boldHint,
   };
 }
 
@@ -548,7 +593,11 @@ export async function loadPdfForEditing(
 ): Promise<LoadedEditablePdf> {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
-  const loadingTask = pdfjsLib.getDocument({ data: copy, wasmUrl: PDFJS_WASM_URL });
+  const loadingTask = pdfjsLib.getDocument({
+    data: copy,
+    wasmUrl: PDFJS_WASM_URL,
+    fontExtraProperties: true,
+  });
   const pdf = await loadingTask.promise;
   const pageCount = pdf.numPages;
   const pages: LoadedEditablePdfPage[] = [];
@@ -572,7 +621,7 @@ export async function loadPdfForEditing(
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, viewport: previewViewport, canvas }).promise;
     }
-    if (i === 1 && typeof document !== 'undefined' && document.fonts?.ready) {
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
       await document.fonts.ready;
     }
     const previewDataUrl = canvas.toDataURL('image/jpeg', 0.9);
@@ -601,7 +650,9 @@ export async function loadPdfForEditing(
       xPt: number;
       yPt: number;
       widthPt: number;
+      naturalWidthPt: number;
       heightPt: number;
+      baselineYPt: number;
       fontSizePt: number;
       text: string;
       fontFamily: PdfFontFamily;
@@ -609,6 +660,7 @@ export async function loadPdfForEditing(
       italic: boolean;
       detectedFontName: string;
       loadedFontFaceName?: string;
+      scaleX?: number;
       hasExplicitWeight: boolean;
     }> = [];
 
@@ -625,16 +677,11 @@ export async function loadPdfForEditing(
         6,
         Math.min(72, verticalScale || raw.height || horizScale || 11)
       );
-      const styleEntry = raw.fontName ? stylesMap[raw.fontName] : undefined;
-      const ascentRatio =
-        styleEntry?.ascent && styleEntry.ascent > 0.55 && styleEntry.ascent < 1.15
-          ? styleEntry.ascent
-          : 0.88;
-      const xPt = vt[4];
-      const baselineTopY = vt[5];
-      const heightPt = Math.max(fontSizePt * 1.15, raw.height || fontSizePt * 1.15);
-      const topY = Math.max(0, baselineTopY - fontSizePt * ascentRatio);
-      const itemWidthPt = Math.max(fontSizePt * 0.6, raw.width || raw.str.length * fontSizePt * 0.52);
+      const rawScaleRatio = verticalScale > 0.1 && horizScale > 0.1 ? horizScale / verticalScale : 1;
+      const scaleX =
+        Math.abs(rawScaleRatio - 1) > 0.025
+          ? Number(Math.max(0.65, Math.min(1.35, rawScaleRatio)).toFixed(3))
+          : undefined;
 
       // Resolve the embedded PDF font's real descriptor + FontFace via page.commonObjs
       let fontObj: PdfJsFontObj | null = null;
@@ -646,13 +693,25 @@ export async function loadPdfForEditing(
         }
       }
 
-      const fontInfo = guessFontInfo(raw.fontName, styleEntry, fontObj, t);
+      const styleEntry = raw.fontName ? stylesMap[raw.fontName] : undefined;
+      const rawAscent = styleEntry?.ascent ?? fontObj?.ascent;
+      const ascentRatio =
+        rawAscent && rawAscent > 0.55 && rawAscent < 1.15 ? rawAscent : 0.88;
+      const xPt = vt[4];
+      const baselineTopY = vt[5];
+      const heightPt = Math.max(fontSizePt * 1.15, raw.height || fontSizePt * 1.15);
+      const topY = Math.max(0, baselineTopY - fontSizePt * ascentRatio);
+      const itemWidthPt = Math.max(fontSizePt * 0.6, raw.width || raw.str.length * fontSizePt * 0.52);
+
+      const fontInfo = guessFontInfo(raw.fontName, styleEntry, fontObj, vt, t);
 
       rawItems.push({
         xPt,
         yPt: topY,
         widthPt: itemWidthPt,
+        naturalWidthPt: itemWidthPt,
         heightPt,
+        baselineYPt: baselineTopY,
         fontSizePt,
         text: raw.str,
         fontFamily: fontInfo.fontFamily,
@@ -660,24 +719,27 @@ export async function loadPdfForEditing(
         italic: fontInfo.italic,
         detectedFontName: fontInfo.detectedFontName,
         loadedFontFaceName: fontInfo.loadedFontFaceName,
+        scaleX,
         hasExplicitWeight: fontInfo.hasExplicitWeight,
       });
     }
 
-    // Group adjacent spans on the same baseline with matching font, size, and style into editable lines
+    // Group adjacent spans on the same baseline with matching font, size, scale, and style into editable lines
     rawItems.sort((a, b) =>
-      Math.abs(a.yPt - b.yPt) <= Math.max(a.fontSizePt, b.fontSizePt) * 0.45
+      Math.abs(a.baselineYPt - b.baselineYPt) <= Math.max(a.fontSizePt, b.fontSizePt) * 0.4
         ? a.xPt - b.xPt
-        : a.yPt - b.yPt
+        : a.baselineYPt - b.baselineYPt
     );
 
     const detectedRuns: Array<DetectedPdfTextRun & { _hasExplicitWeight?: boolean }> = [];
     for (const item of rawItems) {
       const prev = detectedRuns[detectedRuns.length - 1];
+      const prevBaseline = prev?.baselineYPt ?? (prev ? prev.yPt + prev.fontSizePt * 0.88 : 0);
       const sameLine =
         prev &&
-        Math.abs(prev.yPt - item.yPt) <= Math.max(prev.fontSizePt, item.fontSizePt) * 0.4 &&
+        Math.abs(prevBaseline - item.baselineYPt) <= Math.max(prev.fontSizePt, item.fontSizePt) * 0.35 &&
         Math.abs(prev.fontSizePt - item.fontSizePt) <= 0.3 &&
+        Math.abs((prev.scaleX ?? 1) - (item.scaleX ?? 1)) <= 0.06 &&
         prev.fontFamily === item.fontFamily &&
         prev.loadedFontFaceName === item.loadedFontFaceName &&
         normalizeDetectedFontCssName(prev.detectedFontName) ===
@@ -694,8 +756,13 @@ export async function loadPdfForEditing(
             ? ' '
             : '';
         prev.text = `${prev.text}${spacer}${item.text}`;
+        prev.naturalWidthPt =
+          (prev.naturalWidthPt ?? prev.widthPt) +
+          (spacer ? prev.fontSizePt * 0.28 : Math.max(0, Math.min(gap, prev.fontSizePt * 0.28))) +
+          item.naturalWidthPt;
         const rightEdge = Math.max(prev.xPt + prev.widthPt, item.xPt + item.widthPt);
         prev.widthPt = rightEdge - prev.xPt;
+        prev.yPt = Math.min(prev.yPt, item.yPt);
         prev.heightPt = Math.max(prev.heightPt, item.heightPt);
       } else {
         detectedRuns.push({
@@ -704,7 +771,9 @@ export async function loadPdfForEditing(
           xPt: item.xPt,
           yPt: item.yPt,
           widthPt: item.widthPt,
+          naturalWidthPt: item.naturalWidthPt,
           heightPt: item.heightPt,
+          baselineYPt: item.baselineYPt,
           text: item.text,
           fontSizePt: Math.round(item.fontSizePt * 100) / 100,
           fontFamily: item.fontFamily,
@@ -712,6 +781,7 @@ export async function loadPdfForEditing(
           italic: item.italic,
           detectedFontName: item.detectedFontName,
           loadedFontFaceName: item.loadedFontFaceName,
+          scaleX: item.scaleX,
           _hasExplicitWeight: item.hasExplicitWeight,
         });
       }
@@ -726,7 +796,8 @@ export async function loadPdfForEditing(
         run.xPt,
         run.yPt,
         run.widthPt,
-        run.heightPt
+        run.heightPt,
+        run.fontSizePt
       );
       run.color = sampled.inkColor;
       run.backgroundColor = sampled.backgroundColor;

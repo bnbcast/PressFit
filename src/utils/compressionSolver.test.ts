@@ -283,3 +283,13 @@ test('solveHighestFittingDpi refines integer DPI above discrete rung when refine
   );
 });
 
+test('getInspectPreviewConfig maintains crisp preview resolution across short and multi-page PDFs', () => {
+  const shortCfg = getInspectPreviewConfig(2);
+  const mediumCfg = getInspectPreviewConfig(20);
+  const denseCfg = getInspectPreviewConfig(104);
+
+  assert.ok(shortCfg.dpi >= 150 && shortCfg.jpegQuality >= 0.9);
+  assert.ok(mediumCfg.dpi >= 132 && mediumCfg.jpegQuality >= 0.9);
+  assert.ok(denseCfg.dpi >= 110 && denseCfg.jpegQuality >= 0.88);
+});
+

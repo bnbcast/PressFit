@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,6 +13,7 @@ import {
 import type { CompressionSettings, InspectorMode, PdfQueueItem } from '../types/pdf';
 import { clampProgressPercent } from '../utils/compressionProgress';
 import { calculateReductionPercent, formatBytes } from '../utils/formatters';
+import { renderSinglePdfPagePreviewDataUrl } from '../utils/pdfEngine';
 import { CompressionProgressBanner } from './CompressionProgressBanner';
 
 interface CompareInspectorProps {
@@ -313,6 +314,10 @@ export function CompareInspector({
   const [zoom, setZoom] = useState<ZoomLevel>('fit');
   const [splitPercent, setSplitPercent] = useState(50);
   const pageCardRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const [visiblePageSet, setVisiblePageSet] = useState<Set<number>>(() => new Set([0]));
+  const [hiResOriginalUrls, setHiResOriginalUrls] = useState<Record<number, string>>({});
+  const [hiResCompressedUrls, setHiResCompressedUrls] = useState<Record<number, string>>({});
+  const hiResCacheOrderRef = useRef<number[]>([]);
 
   const safePageIndex = Math.min(pageIndex, Math.max(0, item.pageCount - 1));
   const compressedSrc = item.result?.compressedPageDataUrls[safePageIndex];
@@ -322,6 +327,122 @@ export function CompareInspector({
     clampProgressPercent(item.progressState?.ratio ?? item.progressRatio ?? 0.06)
   );
   const hasResult = Boolean(item.result && compressedSrc) && !isCompressing;
+  const hiResTargetDpi = zoom === '150' ? 216 : 172;
+  const resultByteKey = item.result?.byteLength ?? 0;
+
+  // Reset cached high-res overlays when document or result changes
+  useEffect(() => {
+    setHiResOriginalUrls({});
+    setHiResCompressedUrls({});
+    hiResCacheOrderRef.current = [];
+  }, [item.id, resultByteKey, hiResTargetDpi]);
+
+  // Observe visible page cards so long PDFs render crisp Retina previews only for pages near view
+  useEffect(() => {
+    setVisiblePageSet(new Set([safePageIndex]));
+    if (typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setVisiblePageSet((prev) => {
+          const next = new Set(prev);
+          let changed = false;
+          for (const entry of entries) {
+            const idxAttr = (entry.target as HTMLElement).dataset.pageIdx;
+            const idx = idxAttr !== undefined ? Number(idxAttr) : NaN;
+            if (!Number.isFinite(idx)) continue;
+            if (entry.isIntersecting) {
+              if (!next.has(idx)) {
+                next.add(idx);
+                changed = true;
+              }
+            } else if (next.has(idx)) {
+              next.delete(idx);
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      },
+      { rootMargin: '300px 0px' }
+    );
+    for (const el of pageCardRefs.current) {
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [item.id, item.pageCount, pageLayout, safePageIndex]);
+
+  // Sequentially upgrade currently visible pages to lossless high-DPI PNG previews
+  useEffect(() => {
+    if (!item.originalBytes || item.originalBytes.byteLength === 0) return;
+    let cancelled = false;
+    const targets = Array.from(visiblePageSet)
+      .filter((idx) => idx >= 0 && idx < item.pageCount)
+      .sort((a, b) => Math.abs(a - safePageIndex) - Math.abs(b - safePageIndex));
+
+    const canUpgradeCompressed = Boolean(
+      item.result &&
+        (item.result.codec === 'vector-preserved' || item.result.codec === 'original-lossless') &&
+        item.result.pdfBytes.byteLength > 0
+    );
+
+    void (async () => {
+      for (const idx of targets) {
+        if (cancelled) return;
+        const needsOrig = !hiResOriginalUrls[idx];
+        const needsComp = canUpgradeCompressed && !hiResCompressedUrls[idx];
+        if (!needsOrig && !needsComp) continue;
+        try {
+          if (needsOrig) {
+            const origUrl = await renderSinglePdfPagePreviewDataUrl(
+              item.originalBytes,
+              idx,
+              hiResTargetDpi
+            );
+            if (cancelled) return;
+            if (origUrl) {
+              setHiResOriginalUrls((prev) => {
+                const next = { ...prev, [idx]: origUrl };
+                const order = hiResCacheOrderRef.current.filter((k) => k !== idx);
+                order.push(idx);
+                while (order.length > 12) {
+                  const evict = order.shift();
+                  if (evict !== undefined) delete next[evict];
+                }
+                hiResCacheOrderRef.current = order;
+                return next;
+              });
+            }
+          }
+          if (needsComp && item.result) {
+            const compUrl = await renderSinglePdfPagePreviewDataUrl(
+              item.result.pdfBytes,
+              idx,
+              hiResTargetDpi
+            );
+            if (cancelled) return;
+            if (compUrl) {
+              setHiResCompressedUrls((prev) => ({ ...prev, [idx]: compUrl }));
+            }
+          }
+        } catch {
+          // Keep standard inspected preview if on-demand render fails
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    hiResCompressedUrls,
+    hiResOriginalUrls,
+    hiResTargetDpi,
+    item.originalBytes,
+    item.pageCount,
+    item.result,
+    safePageIndex,
+    visiblePageSet,
+  ]);
 
   const reductionPct = item.result
     ? calculateReductionPercent(item.originalSize, item.result.byteLength)
@@ -710,6 +831,7 @@ export function CompareInspector({
             {renderedPageIndices.map((idx) => (
               <div
                 key={idx}
+                data-page-idx={idx}
                 ref={(el) => {
                   pageCardRefs.current[idx] = el;
                 }}
@@ -718,8 +840,10 @@ export function CompareInspector({
                 <ComparePageCard
                   pageIdx={idx}
                   pageCount={item.pageCount}
-                  originalSrc={item.originalPageDataUrls[idx]}
-                  compressedSrc={item.result?.compressedPageDataUrls[idx]}
+                  originalSrc={hiResOriginalUrls[idx] ?? item.originalPageDataUrls[idx]}
+                  compressedSrc={
+                    hiResCompressedUrls[idx] ?? item.result?.compressedPageDataUrls[idx]
+                  }
                   item={item}
                   hasResult={Boolean(item.result && item.result.compressedPageDataUrls[idx]) && !isCompressing}
                   isCompressing={isCompressing}

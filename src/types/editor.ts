@@ -46,6 +46,9 @@ export interface DetectedPdfTextRun {
   backgroundColor?: string;
   detectedFontName?: string;
   loadedFontFaceName?: string;
+  scaleX?: number;
+  baselineYPt?: number;
+  naturalWidthPt?: number;
 }
 
 export interface DetectedPdfMediaItem {
@@ -79,6 +82,10 @@ export interface ReplaceTextAnnotation {
   detectedFontName?: string;
   loadedFontFaceName?: string;
   letterSpacingEm?: number;
+  scaleX?: number;
+  fallbackFontSizePt?: number;
+  fallbackScaleX?: number;
+  fallbackLetterSpacingEm?: number;
   bold: boolean;
   italic: boolean;
   underline: boolean;
@@ -100,6 +107,10 @@ export interface AddTextAnnotation {
   detectedFontName?: string;
   loadedFontFaceName?: string;
   letterSpacingEm?: number;
+  scaleX?: number;
+  fallbackFontSizePt?: number;
+  fallbackScaleX?: number;
+  fallbackLetterSpacingEm?: number;
   bold: boolean;
   italic: boolean;
   underline: boolean;

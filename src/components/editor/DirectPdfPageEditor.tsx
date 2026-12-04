@@ -54,6 +54,7 @@ import type {
   HighlightAnnotation,
   ImageAnnotation,
   LoadedEditablePdf,
+  LoadedEditablePdfPage,
   PdfDetailedSearchMatch,
   PdfFontFamily,
   PdfPageAnnotation,
@@ -77,7 +78,9 @@ import {
 } from '../../utils/listContinuation';
 import {
   applyAnnotationsToPdf,
+  computeFontFallbackCompensation,
   findDetailedOccurrencesInPdfText,
+  measureCssBaselineRatio,
   replaceAllInPdfPages,
   replaceSingleOccurrenceInText,
 } from '../../utils/pdfEditorCore';
@@ -85,6 +88,7 @@ import {
   buildMatchedFontFamilyStack,
   convertImageFileToPdfBytes,
   cropRegionFromPreviewDataUrl,
+  hasFontFaceGlyphCoverage,
   loadPdfForEditing,
   readImageFileAsPdfReadyDataUrl,
   sampleRegionColorsFromPreviewDataUrl,
@@ -194,6 +198,30 @@ interface DirectPdfPageEditorProps {
   onSendPdfToCompressor: (filename: string, bytes: Uint8Array) => void;
   onSavePdfToSession?: (filename: string, bytes: Uint8Array) => Promise<void> | void;
   onDocumentStateChange?: (hasDocument: boolean, filename?: string) => void;
+}
+
+function resyncRestoredAnnotations(
+  annots: PdfPageAnnotation[],
+  pages: LoadedEditablePdfPage[]
+): PdfPageAnnotation[] {
+  if (!annots.length || !pages.length) return annots;
+  const runsById = new Map<string, DetectedPdfTextRun>();
+  for (const pg of pages) {
+    for (const run of pg.detectedRuns) {
+      runsById.set(run.id, run);
+    }
+  }
+  return annots.map((a) => {
+    if (a.type !== 'replace-text' || !a.originalRunId) return a;
+    const fresh = runsById.get(a.originalRunId);
+    if (!fresh) return a;
+    return {
+      ...a,
+      loadedFontFaceName: fresh.loadedFontFaceName,
+      detectedFontName: fresh.detectedFontName ?? a.detectedFontName,
+      scaleX: fresh.scaleX ?? a.scaleX,
+    };
+  });
 }
 
 function ShapeKindGlyph({ kind, className = 'h-3.5 w-3.5' }: { kind: EditorShapeKind; className?: string }) {
@@ -484,6 +512,17 @@ export function DirectPdfPageEditor({
     centerYPt: number;
     zoom: number;
   } | null>(null);
+  const pendingPageScrollPreserveRef = useRef<{
+    pageIndex: number;
+    prevTop: number;
+  } | null>(null);
+  const pinchZoomFloatRef = useRef<number | null>(null);
+  const touchPinchRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    midX: number;
+    midY: number;
+  } | null>(null);
   const prePreviewPageRef = useRef<{ docId: string; pageIndex: number } | null>(null);
 
   const lastTextStyleRef = useRef<{
@@ -491,6 +530,10 @@ export function DirectPdfPageEditor({
     detectedFontName?: string;
     loadedFontFaceName?: string;
     fontSizePt: number;
+    scaleX?: number;
+    fallbackFontSizePt?: number;
+    fallbackScaleX?: number;
+    fallbackLetterSpacingEm?: number;
     bold: boolean;
     italic: boolean;
     underline?: boolean;
@@ -577,7 +620,9 @@ export function DirectPdfPageEditor({
 
   const applyAnchoredZoom = useCallback(
     (targetZoom: number, clientX?: number, clientY?: number) => {
-      const clamped = Math.max(50, Math.min(300, Math.round(targetZoom)));
+      const clampedFloat = Math.max(50, Math.min(300, targetZoom));
+      pinchZoomFloatRef.current = clampedFloat;
+      const clamped = Math.round(clampedFloat);
       const doc = openDocsRef.current.find((d) => d.id === activeDocIdRef.current) ?? openDocsRef.current[0];
       if (!doc || clamped === doc.zoom) return;
       const viewport = stageViewportRef.current;
@@ -635,6 +680,22 @@ export function DirectPdfPageEditor({
       });
     },
     [updateActiveDoc]
+  );
+
+  const activatePagePreservingViewport = useCallback(
+    (targetPageIndex: number) => {
+      blurFocusedField();
+      const wrapperEl = pageStageWrapperRefs.current[targetPageIndex];
+      if (wrapperEl) {
+        pendingPageScrollPreserveRef.current = {
+          pageIndex: targetPageIndex,
+          prevTop: wrapperEl.getBoundingClientRect().top,
+        };
+      }
+      setActivePageIndex(targetPageIndex);
+      selectElement(null);
+    },
+    [blurFocusedField, selectElement, setActivePageIndex]
   );
 
   // Notify studio wrapper when a document is active so top clutter collapses
@@ -1028,6 +1089,10 @@ export function DirectPdfPageEditor({
         detectedFontName: selectedAnnotation.detectedFontName,
         loadedFontFaceName: selectedAnnotation.loadedFontFaceName,
         fontSizePt: selectedAnnotation.fontSizePt,
+        scaleX: selectedAnnotation.scaleX,
+        fallbackFontSizePt: selectedAnnotation.fallbackFontSizePt,
+        fallbackScaleX: selectedAnnotation.fallbackScaleX,
+        fallbackLetterSpacingEm: selectedAnnotation.fallbackLetterSpacingEm,
         bold: selectedAnnotation.bold,
         italic: selectedAnnotation.italic,
         underline: selectedAnnotation.underline,
@@ -1044,15 +1109,24 @@ export function DirectPdfPageEditor({
       const clearsLoadedFace =
         'fontFamily' in patch || 'bold' in patch || 'italic' in patch;
       const clearsDetectedName = 'fontFamily' in patch;
+      const clearsFallbackMetrics =
+        'fontFamily' in patch || 'fontSizePt' in patch || 'bold' in patch || 'italic' in patch;
       commitAnnotations((prev) =>
         prev.map((a) => {
           if (a.id !== selectedId) return a;
-          if ((a.type === 'replace-text' || a.type === 'add-text') && clearsLoadedFace) {
+          if (a.type === 'replace-text' || a.type === 'add-text') {
             return {
               ...a,
               ...patch,
-              loadedFontFaceName: undefined,
-              detectedFontName: clearsDetectedName ? undefined : a.detectedFontName,
+              ...(clearsLoadedFace ? { loadedFontFaceName: undefined } : {}),
+              ...(clearsDetectedName ? { detectedFontName: undefined, scaleX: undefined } : {}),
+              ...(clearsFallbackMetrics
+                ? {
+                    fallbackFontSizePt: undefined,
+                    fallbackScaleX: undefined,
+                    fallbackLetterSpacingEm: undefined,
+                  }
+                : {}),
             } as PdfPageAnnotation;
           }
           return { ...a, ...patch } as PdfPageAnnotation;
@@ -1224,7 +1298,7 @@ export function DirectPdfPageEditor({
     const el = textareaRefs.current.get(focusId);
     if (el) {
       pendingFocusIdRef.current = null;
-      el.focus();
+      el.focus({ preventScroll: true });
       const len = el.value.length;
       el.setSelectionRange(len, len);
     }
@@ -1624,7 +1698,9 @@ export function DirectPdfPageEditor({
           nextRecord.commits.find((c) => c.id === nextRecord.headCommitId) ??
           nextRecord.commits[nextRecord.commits.length - 1] ??
           null;
-        const restoredAnnots = head ? cloneAnnotations(head.annotations) : [];
+        const restoredAnnots = head
+          ? resyncRestoredAnnotations(cloneAnnotations(head.annotations), parsed.pages)
+          : [];
         const restoredPage = head
           ? Math.max(0, Math.min(parsed.pageCount - 1, head.activePageIndex ?? 0))
           : 0;
@@ -1762,7 +1838,10 @@ export function DirectPdfPageEditor({
             zoom: d.zoom ?? 100,
             history: {
               past: [],
-              present: cloneAnnotations(d.annotations ?? []),
+              present: resyncRestoredAnnotations(
+                cloneAnnotations(d.annotations ?? []),
+                parsed.pages
+              ),
               future: [],
             },
             gitRecord: restoredHistory,
@@ -1831,30 +1910,133 @@ export function DirectPdfPageEditor({
     return baseScale * (zoom / 100);
   }, [currentPage, zoom]);
 
-  // Native non-passive Ctrl+Wheel / trackpad pinch zoom anchored to cursor position (prevents browser page zoom)
+  // Keep pinchZoomFloatRef synced when zoom is changed from toolbar/shortcuts/tab switch
   useEffect(() => {
+    if (pinchZoomFloatRef.current === null || Math.round(pinchZoomFloatRef.current) !== zoom) {
+      pinchZoomFloatRef.current = zoom;
+    }
+  }, [zoom, activeDocId]);
+
+  // Global non-passive Ctrl+Wheel, trackpad pinch, Safari gesture, and 2-finger touch zoom
+  useEffect(() => {
+    if (!isActive || !loadedPdf) return;
     const viewport = stageViewportRef.current;
-    if (!viewport || !loadedPdf) return;
-    const onNativeWheel = (e: WheelEvent) => {
+
+    const onWindowWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       e.stopPropagation();
-      const doc = openDocsRef.current.find((d) => d.id === activeDocIdRef.current) ?? openDocsRef.current[0];
+      const doc =
+        openDocsRef.current.find((d) => d.id === activeDocIdRef.current) ??
+        openDocsRef.current[0];
       if (!doc) return;
-      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-      const nextZoom = Math.max(50, Math.min(300, Math.round(doc.zoom * factor)));
-      if (nextZoom !== doc.zoom) {
-        applyAnchoredZoom(nextZoom, e.clientX, e.clientY);
+      const baseZoom =
+        pinchZoomFloatRef.current !== null && Math.round(pinchZoomFloatRef.current) === doc.zoom
+          ? pinchZoomFloatRef.current
+          : doc.zoom;
+      // Smooth continuous exponential zoom for trackpad pinch & Ctrl+Wheel
+      const clampedDelta = Math.max(-90, Math.min(90, e.deltaY));
+      const factor = Math.exp(-clampedDelta * 0.0055);
+      const nextFloat = Math.max(50, Math.min(300, baseZoom * factor));
+      pinchZoomFloatRef.current = nextFloat;
+      const nextRounded = Math.round(nextFloat);
+      if (nextRounded !== doc.zoom) {
+        applyAnchoredZoom(nextFloat, e.clientX, e.clientY);
       }
     };
-    viewport.addEventListener('wheel', onNativeWheel, { passive: false });
-    return () => viewport.removeEventListener('wheel', onNativeWheel);
-  }, [applyAnchoredZoom, loadedPdf, activeDocId]);
 
-  // Keep cursor-anchored or zoom-box area centered cleanly after zoom renders
+    let gestureStartZoom = 100;
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      const doc =
+        openDocsRef.current.find((d) => d.id === activeDocIdRef.current) ??
+        openDocsRef.current[0];
+      gestureStartZoom = doc?.zoom ?? 100;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const ge = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      if (typeof ge.scale === 'number' && ge.scale > 0) {
+        applyAnchoredZoom(gestureStartZoom * ge.scale, ge.clientX, ge.clientY);
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        const doc =
+          openDocsRef.current.find((d) => d.id === activeDocIdRef.current) ??
+          openDocsRef.current[0];
+        if (dist > 10 && doc) {
+          touchPinchRef.current = {
+            startDist: dist,
+            startZoom: doc.zoom,
+            midX: (t0.clientX + t1.clientX) / 2,
+            midY: (t0.clientY + t1.clientY) / 2,
+          };
+        }
+      }
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && touchPinchRef.current) {
+        e.preventDefault();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        if (dist > 10) {
+          const scale = dist / touchPinchRef.current.startDist;
+          applyAnchoredZoom(
+            touchPinchRef.current.startZoom * scale,
+            (t0.clientX + t1.clientX) / 2,
+            (t0.clientY + t1.clientY) / 2
+          );
+        }
+      }
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        touchPinchRef.current = null;
+      }
+    };
+
+    window.addEventListener('wheel', onWindowWheel, { passive: false, capture: true });
+    window.addEventListener('gesturestart', onGestureStart, { passive: false, capture: true });
+    window.addEventListener('gesturechange', onGestureChange, { passive: false, capture: true });
+    viewport?.addEventListener('touchstart', onTouchStart, { passive: true });
+    viewport?.addEventListener('touchmove', onTouchMove, { passive: false });
+    viewport?.addEventListener('touchend', onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', onWindowWheel, true);
+      window.removeEventListener('gesturestart', onGestureStart, true);
+      window.removeEventListener('gesturechange', onGestureChange, true);
+      viewport?.removeEventListener('touchstart', onTouchStart);
+      viewport?.removeEventListener('touchmove', onTouchMove);
+      viewport?.removeEventListener('touchend', onTouchEnd);
+    };
+  }, [applyAnchoredZoom, isActive, loadedPdf, activeDocId]);
+
+  // Keep clicked page, cursor-anchored zoom, or zoom-box area pinned cleanly in viewport
   useLayoutEffect(() => {
     const viewport = stageViewportRef.current;
     if (!viewport) return;
+
+    const preserved = pendingPageScrollPreserveRef.current;
+    if (preserved) {
+      pendingPageScrollPreserveRef.current = null;
+      const el = pageStageWrapperRefs.current[preserved.pageIndex];
+      if (el) {
+        const deltaTop = el.getBoundingClientRect().top - preserved.prevTop;
+        if (Math.abs(deltaTop) > 1) {
+          if (isFullscreen) {
+            viewport.scrollTop = Math.max(0, viewport.scrollTop + deltaTop);
+          } else {
+            window.scrollBy({ top: deltaTop });
+          }
+        }
+      }
+    }
 
     const boxAnchor = pendingBoxScrollRef.current;
     if (boxAnchor && canvasSurfaceRef.current) {
@@ -2036,27 +2218,54 @@ export function DirectPdfPageEditor({
           : Math.max(120, pageWidth - run.xPt - 20);
 
       const matchedFontSize = Math.max(6, Math.round(run.fontSizePt * 100) / 100);
+      const useLoadedRunFace =
+        Boolean(run.loadedFontFaceName) &&
+        hasFontFaceGlyphCoverage(run.loadedFontFaceName, run.text);
       const matchedStack = buildMatchedFontFamilyStack(
         run.fontFamily,
         run.detectedFontName,
-        run.loadedFontFaceName
+        useLoadedRunFace ? run.loadedFontFaceName : undefined
       );
-      const fontPrefix = run.loadedFontFaceName
+      const fontPrefix = useLoadedRunFace
         ? ''
         : `${run.italic ? 'italic ' : ''}${run.bold ? '700 ' : '400 '}`;
+      const referenceWidthPt = run.naturalWidthPt ?? run.widthPt;
       const measuredWidthPt = measureTextWidthPx(
         run.text,
         `${fontPrefix}${matchedFontSize}px ${matchedStack}`
       );
       let letterSpacingEm: number | undefined;
       if (measuredWidthPt > 0 && run.text.length >= 2) {
-        const deltaPerCharPt = (run.widthPt - measuredWidthPt) / Math.max(1, run.text.length - 1);
+        const deltaPerCharPt =
+          (referenceWidthPt / (run.scaleX ?? 1) - measuredWidthPt) /
+          Math.max(1, run.text.length - 1);
         const rawEm = deltaPerCharPt / Math.max(6, matchedFontSize);
-        const clampedEm = Math.max(-0.035, Math.min(0.025, rawEm));
+        const clampedEm = Math.max(-0.025, Math.min(0.025, rawEm));
         if (Math.abs(clampedEm) >= 0.002) {
           letterSpacingEm = Number(clampedEm.toFixed(4));
         }
       }
+
+      const fallbackComp = computeFontFallbackCompensation({
+        text: run.text,
+        targetWidthPt: referenceWidthPt,
+        fontSizePt: matchedFontSize,
+        fontFamily: run.fontFamily,
+        detectedFontName: run.detectedFontName,
+        loadedFontFaceName: run.loadedFontFaceName,
+        bold: Boolean(run.bold),
+        italic: Boolean(run.italic),
+        baseScaleX: run.scaleX ?? 1,
+      });
+
+      const activeBaselineRatio = measureCssBaselineRatio(
+        `${fontPrefix}${matchedFontSize}px ${matchedStack}`,
+        1.12
+      );
+      const alignedYPt =
+        matchOriginalStyle && run.baselineYPt !== undefined
+          ? Math.max(0, run.baselineYPt - matchedFontSize * activeBaselineRatio)
+          : run.yPt;
 
       const desiredMinWidth = Math.max(
         run.widthPt + 32,
@@ -2077,7 +2286,7 @@ export function DirectPdfPageEditor({
         maskHeightPt: run.heightPt,
         maskColor: run.backgroundColor ?? '#FFFFFF',
         xPt: run.xPt,
-        yPt: run.yPt,
+        yPt: alignedYPt,
         widthPt: safeWidthPt,
         text: run.text,
         fontSizePt: matchOriginalStyle ? matchedFontSize : 12,
@@ -2085,6 +2294,10 @@ export function DirectPdfPageEditor({
         detectedFontName: matchOriginalStyle ? run.detectedFontName : undefined,
         loadedFontFaceName: matchOriginalStyle ? run.loadedFontFaceName : undefined,
         letterSpacingEm: matchOriginalStyle ? letterSpacingEm : undefined,
+        scaleX: matchOriginalStyle ? run.scaleX : undefined,
+        fallbackFontSizePt: matchOriginalStyle ? fallbackComp.fallbackFontSizePt : undefined,
+        fallbackScaleX: matchOriginalStyle ? fallbackComp.fallbackScaleX : undefined,
+        fallbackLetterSpacingEm: matchOriginalStyle ? fallbackComp.fallbackLetterSpacingEm : undefined,
         bold: matchOriginalStyle ? Boolean(run.bold) : false,
         italic: matchOriginalStyle ? Boolean(run.italic) : false,
         underline: false,
@@ -2098,6 +2311,10 @@ export function DirectPdfPageEditor({
           detectedFontName: newAnnot.detectedFontName,
           loadedFontFaceName: newAnnot.loadedFontFaceName,
           fontSizePt: newAnnot.fontSizePt,
+          scaleX: newAnnot.scaleX,
+          fallbackFontSizePt: newAnnot.fallbackFontSizePt,
+          fallbackScaleX: newAnnot.fallbackScaleX,
+          fallbackLetterSpacingEm: newAnnot.fallbackLetterSpacingEm,
           bold: newAnnot.bold,
           italic: newAnnot.italic,
           underline: false,
@@ -2127,6 +2344,18 @@ export function DirectPdfPageEditor({
     }
     const origRun = allDetectedRuns.find((r) => r.id === selectedAnnotation.originalRunId);
     if (!origRun) return;
+    const matchedFontSize = Math.max(6, Math.round(origRun.fontSizePt * 100) / 100);
+    const fallbackComp = computeFontFallbackCompensation({
+      text: origRun.text,
+      targetWidthPt: origRun.naturalWidthPt ?? origRun.widthPt,
+      fontSizePt: matchedFontSize,
+      fontFamily: origRun.fontFamily,
+      detectedFontName: origRun.detectedFontName,
+      loadedFontFaceName: origRun.loadedFontFaceName,
+      bold: Boolean(origRun.bold),
+      italic: Boolean(origRun.italic),
+      baseScaleX: origRun.scaleX ?? 1,
+    });
     commitAnnotations((prev) =>
       prev.map((a) =>
         a.id === selectedAnnotation.id && a.type === 'replace-text'
@@ -2135,7 +2364,11 @@ export function DirectPdfPageEditor({
               fontFamily: origRun.fontFamily,
               detectedFontName: origRun.detectedFontName,
               loadedFontFaceName: origRun.loadedFontFaceName,
-              fontSizePt: Math.max(6, Math.round(origRun.fontSizePt * 100) / 100),
+              fontSizePt: matchedFontSize,
+              scaleX: origRun.scaleX,
+              fallbackFontSizePt: fallbackComp.fallbackFontSizePt,
+              fallbackScaleX: fallbackComp.fallbackScaleX,
+              fallbackLetterSpacingEm: fallbackComp.fallbackLetterSpacingEm,
               bold: Boolean(origRun.bold),
               italic: Boolean(origRun.italic),
               underline: false,
@@ -2413,6 +2646,10 @@ export function DirectPdfPageEditor({
       let inheritedDetectedFontName: string | undefined;
       let inheritedLoadedFace: string | undefined;
       let inheritedFontSizePt = 12;
+      let inheritedScaleX: number | undefined;
+      let inheritedFallbackFontSizePt: number | undefined;
+      let inheritedFallbackScaleX: number | undefined;
+      let inheritedFallbackLetterSpacingEm: number | undefined;
       let inheritedBold = false;
       let inheritedItalic = false;
       let inheritedUnderline = false;
@@ -2426,6 +2663,10 @@ export function DirectPdfPageEditor({
           inheritedDetectedFontName = lastTextStyleRef.current.detectedFontName;
           inheritedLoadedFace = lastTextStyleRef.current.loadedFontFaceName;
           inheritedFontSizePt = lastTextStyleRef.current.fontSizePt;
+          inheritedScaleX = lastTextStyleRef.current.scaleX;
+          inheritedFallbackFontSizePt = lastTextStyleRef.current.fallbackFontSizePt;
+          inheritedFallbackScaleX = lastTextStyleRef.current.fallbackScaleX;
+          inheritedFallbackLetterSpacingEm = lastTextStyleRef.current.fallbackLetterSpacingEm;
           inheritedBold = lastTextStyleRef.current.bold;
           inheritedItalic = lastTextStyleRef.current.italic;
           inheritedUnderline = Boolean(lastTextStyleRef.current.underline);
@@ -2447,6 +2688,7 @@ export function DirectPdfPageEditor({
             inheritedDetectedFontName = bestRun.detectedFontName;
             inheritedLoadedFace = bestRun.loadedFontFaceName;
             inheritedFontSizePt = Math.max(6, Math.round(bestRun.fontSizePt * 100) / 100);
+            inheritedScaleX = bestRun.scaleX;
             inheritedBold = Boolean(bestRun.bold);
             inheritedItalic = Boolean(bestRun.italic);
             inheritedColor = bestRun.color ?? inkColor;
@@ -2467,6 +2709,10 @@ export function DirectPdfPageEditor({
         fontFamily: inheritedFontFamily,
         detectedFontName: inheritedDetectedFontName,
         loadedFontFaceName: inheritedLoadedFace,
+        scaleX: inheritedScaleX,
+        fallbackFontSizePt: inheritedFallbackFontSizePt,
+        fallbackScaleX: inheritedFallbackScaleX,
+        fallbackLetterSpacingEm: inheritedFallbackLetterSpacingEm,
         bold: inheritedBold,
         italic: inheritedItalic,
         underline: inheritedUnderline,
@@ -2522,6 +2768,12 @@ export function DirectPdfPageEditor({
       detectedFontName: matchOriginalStyle ? selectedAnnotation.detectedFontName : undefined,
       loadedFontFaceName: matchOriginalStyle ? selectedAnnotation.loadedFontFaceName : undefined,
       letterSpacingEm: matchOriginalStyle ? selectedAnnotation.letterSpacingEm : undefined,
+      scaleX: matchOriginalStyle ? selectedAnnotation.scaleX : undefined,
+      fallbackFontSizePt: matchOriginalStyle ? selectedAnnotation.fallbackFontSizePt : undefined,
+      fallbackScaleX: matchOriginalStyle ? selectedAnnotation.fallbackScaleX : undefined,
+      fallbackLetterSpacingEm: matchOriginalStyle
+        ? selectedAnnotation.fallbackLetterSpacingEm
+        : undefined,
       bold: matchOriginalStyle ? selectedAnnotation.bold : false,
       italic: matchOriginalStyle ? selectedAnnotation.italic : false,
       underline: matchOriginalStyle ? selectedAnnotation.underline : false,
@@ -3078,15 +3330,22 @@ export function DirectPdfPageEditor({
         </div>
       )}
 
-      {/* Streamlined Docs-Style Top Ribbon */}
+      {/* Streamlined Docs-Style Top Ribbon + Sticky Save/Error Status */}
       <div
         className={
           isFullscreen
-            ? 'sticky top-0 z-30 rounded-xl border border-[#E4E7EC] bg-white px-3 py-2 shadow-xs'
-            : 'sticky top-[64px] z-30 rounded-xl border border-[#E4E7EC] bg-white px-3 py-2'
+            ? 'sticky top-0 z-30 space-y-2'
+            : 'sticky top-[64px] z-30 space-y-2'
         }
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          className={
+            isFullscreen
+              ? 'rounded-xl border border-[#E4E7EC] bg-white px-3 py-2 shadow-xs'
+              : 'rounded-xl border border-[#E4E7EC] bg-white px-3 py-2'
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Left: Undo/Redo + Core Manipulation Tools */}
           <div className="flex flex-wrap items-center gap-1.5">
             <div className="inline-flex items-center gap-0.5">
@@ -3977,37 +4236,40 @@ export function DirectPdfPageEditor({
             </button>
           </div>
         )}
-      </div>
-
-      {errorMsg && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-[#B91C1C]"
-        >
-          {errorMsg}
         </div>
-      )}
 
-      {savedResult && (
-        <ToolResultBanner
-          filename={savedResult.filename}
-          byteLength={savedResult.bytes.byteLength}
-          detailText={`${loadedPdf.pageCount} ${
-            loadedPdf.pageCount === 1 ? 'page' : 'pages'
-          } · ${savedResult.editCount} ${savedResult.editCount === 1 ? 'edit applied' : 'edits applied'}`}
-          onDownload={() =>
-            triggerFileDownload(savedResult.bytes, savedResult.filename, 'application/pdf')
-          }
-          onSendToCompressor={() =>
-            onSendPdfToCompressor(savedResult.filename, savedResult.bytes)
-          }
-          onSaveToSession={
-            onSavePdfToSession
-              ? () => void onSavePdfToSession(savedResult.filename, savedResult.bytes)
-              : undefined
-          }
-        />
-      )}
+        {errorMsg && (
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-[#B91C1C] shadow-sm"
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        {savedResult && (
+          <ToolResultBanner
+            compact
+            filename={savedResult.filename}
+            byteLength={savedResult.bytes.byteLength}
+            detailText={`${loadedPdf.pageCount} ${
+              loadedPdf.pageCount === 1 ? 'page' : 'pages'
+            } · ${savedResult.editCount} ${savedResult.editCount === 1 ? 'edit applied' : 'edits applied'}`}
+            onDownload={() =>
+              triggerFileDownload(savedResult.bytes, savedResult.filename, 'application/pdf')
+            }
+            onSendToCompressor={() =>
+              onSendPdfToCompressor(savedResult.filename, savedResult.bytes)
+            }
+            onSaveToSession={
+              onSavePdfToSession
+                ? () => void onSavePdfToSession(savedResult.filename, savedResult.bytes)
+                : undefined
+            }
+            onDismiss={() => setSavedResult(null)}
+          />
+        )}
+      </div>
 
       {/* Clean Document Canvas Workspace (+ Optional Thumbnails + Optional Git History Rail) */}
       <div
@@ -4089,6 +4351,7 @@ export function DirectPdfPageEditor({
         <div
           ref={stageViewportRef}
           data-testid="pdf-editor-viewport"
+          style={{ overflowAnchor: 'none', touchAction: 'pan-x pan-y' }}
           className={`min-w-0 rounded-xl border border-[#E4E7EC] bg-[#EEF1F5] px-4 pt-3 ${
             isFullscreen ? 'flex-1 min-h-0 overflow-auto pb-8' : 'overflow-x-auto pb-12'
           }`}
@@ -4161,64 +4424,47 @@ export function DirectPdfPageEditor({
             </div>
           )}
 
-          {loadedPdf.pages.length > 1 && (
-            <div className="min-w-fit mx-auto flex flex-col items-center gap-6">
-              {loadedPdf.pages
-                .filter((p) => p.pageIndex < activePageIndex)
-                .map((p) => {
-                  const baseScale = Math.min(1.45, 780 / Math.max(p.widthPt, 1));
-                  const pageScale = baseScale * (zoom / 100);
-                  const editCount = editCountByPage.get(p.pageIndex) ?? 0;
-                  return (
-                    <div
-                      key={`preview-above-${p.pageIndex}`}
-                      ref={(el) => {
-                        pageStageWrapperRefs.current[p.pageIndex] = el;
+          <div className="min-w-fit mx-auto flex flex-col items-center gap-6">
+            {loadedPdf.pages.map((p) => {
+              const isActivePage = p.pageIndex === activePageIndex;
+              const baseScale = Math.min(1.45, 780 / Math.max(p.widthPt, 1));
+              const pageScale = baseScale * (zoom / 100);
+              const editCount = editCountByPage.get(p.pageIndex) ?? 0;
+              return (
+                <div
+                  key={p.pageIndex}
+                  ref={(el) => {
+                    pageStageWrapperRefs.current[p.pageIndex] = el;
+                  }}
+                  className="scroll-mt-[128px] flex flex-col items-center"
+                >
+                  {!isActivePage ? (
+                    <button
+                      type="button"
+                      data-testid={`page-preview-btn-${p.pageIndex}`}
+                      onClick={() => activatePagePreservingViewport(p.pageIndex)}
+                      title={`Click to edit Page ${p.pageIndex + 1}`}
+                      style={{
+                        width: `${Math.round(p.widthPt * pageScale)}px`,
+                        height: `${Math.round(p.heightPt * pageScale)}px`,
                       }}
-                      className="scroll-mt-[128px] flex flex-col items-center gap-1.5"
+                      className="group relative block overflow-hidden border border-[#D0D5DD] bg-white shadow-[0_3px_14px_rgba(15,23,42,0.06)] transition-shadow hover:border-[#1D4ED8]/60 hover:shadow-[0_6px_22px_rgba(29,78,216,0.12)]"
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          blurFocusedField();
-                          setActivePageIndex(p.pageIndex);
-                          selectElement(null);
-                        }}
-                        title={`Click to edit Page ${p.pageIndex + 1}`}
-                        style={{
-                          width: `${Math.round(p.widthPt * pageScale)}px`,
-                          height: `${Math.round(p.heightPt * pageScale)}px`,
-                        }}
-                        className="group relative block overflow-hidden border border-[#D0D5DD] bg-white shadow-[0_3px_14px_rgba(15,23,42,0.06)] transition-shadow hover:border-[#1D4ED8]/60 hover:shadow-[0_6px_22px_rgba(29,78,216,0.12)]"
-                      >
-                        <img
-                          src={p.previewDataUrl}
-                          alt={`PDF Page ${p.pageIndex + 1}`}
-                          loading="lazy"
-                          decoding="async"
-                          draggable={false}
-                          className="pointer-events-none h-full w-full select-none object-fill"
-                        />
-                        <span className="pointer-events-none absolute right-2 top-2 rounded bg-[#111827]/75 px-2 py-0.5 font-mono text-[10px] font-medium text-white tabular-nums opacity-85 group-hover:bg-[#1D4ED8] group-hover:opacity-100">
-                          Page {p.pageIndex + 1}
-                          {editCount > 0 ? ` · ${editCount} edits` : ''} · Click to edit
-                        </span>
-                      </button>
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-
-          {currentPage && (
-            <div
-              ref={(el) => {
-                pageStageWrapperRefs.current[activePageIndex] = el;
-              }}
-              className={`min-w-fit mx-auto flex flex-col items-center scroll-mt-[128px] ${
-                activePageIndex > 0 ? 'mt-6' : ''
-              }`}
-            >
+                      <img
+                        src={p.previewDataUrl}
+                        alt={`PDF Page ${p.pageIndex + 1}`}
+                        loading="lazy"
+                        decoding="async"
+                        draggable={false}
+                        className="pointer-events-none h-full w-full select-none object-fill"
+                      />
+                      <span className="pointer-events-none absolute right-2 top-2 rounded bg-[#111827]/75 px-2 py-0.5 font-mono text-[10px] font-medium text-white tabular-nums opacity-85 group-hover:bg-[#1D4ED8] group-hover:opacity-100">
+                        Page {p.pageIndex + 1}
+                        {editCount > 0 ? ` · ${editCount} edits` : ''} · Click to edit
+                      </span>
+                    </button>
+                  ) : (
+                    <>
               <div
                 ref={canvasSurfaceRef}
                 data-testid="pdf-editor-page-stage"
@@ -4558,6 +4804,23 @@ export function DirectPdfPageEditor({
               {pageAnnotBuckets.replaceTexts.map((rep) => {
                   const selected = selectedId === rep.id;
                   const isErased = rep.text.trim().length === 0 && !selected;
+                  const useLoadedFace =
+                    Boolean(rep.loadedFontFaceName) &&
+                    hasFontFaceGlyphCoverage(rep.loadedFontFaceName, rep.text);
+                  const activeSizePt = useLoadedFace
+                    ? rep.fontSizePt
+                    : rep.fallbackFontSizePt ?? rep.fontSizePt;
+                  const activeLetterSpacing = useLoadedFace
+                    ? rep.letterSpacingEm
+                    : rep.fallbackLetterSpacingEm ?? rep.letterSpacingEm;
+                  const activeScaleX = useLoadedFace
+                    ? rep.scaleX ?? 1
+                    : rep.fallbackScaleX ?? rep.scaleX ?? 1;
+                  const hasScaleX = Math.abs(activeScaleX - 1) > 0.015;
+                  const baselineShiftPx =
+                    !useLoadedFace && rep.fallbackFontSizePt && rep.fallbackFontSizePt !== rep.fontSizePt
+                      ? (rep.fontSizePt - rep.fallbackFontSizePt) * 0.89 * ptToPx
+                      : 0;
                   const textDecor = [
                     rep.underline ? 'underline' : '',
                     rep.strike ? 'line-through' : '',
@@ -4629,6 +4892,7 @@ export function DirectPdfPageEditor({
                             }}
                             value={rep.text}
                             readOnly={isPreviewingHistory}
+                            spellCheck={false}
                             placeholder="Type replacement, or Esc + Del to restore"
                             rows={1}
                             onKeyDown={(e) => {
@@ -4675,19 +4939,16 @@ export function DirectPdfPageEditor({
                               fontFamily: buildMatchedFontFamilyStack(
                                 rep.fontFamily,
                                 rep.detectedFontName,
-                                rep.loadedFontFaceName
+                                useLoadedFace ? rep.loadedFontFaceName : undefined
                               ),
-                              fontSize: `${rep.fontSizePt * ptToPx}px`,
-                              lineHeight:
-                                rep.text.includes('\n') || Boolean(parseListPrefix(rep.text))
-                                  ? 1.48
-                                  : 1.12,
-                              letterSpacing: rep.letterSpacingEm
-                                ? `${rep.letterSpacingEm}em`
+                              fontSize: `${activeSizePt * ptToPx}px`,
+                              lineHeight: rep.text.includes('\n') ? 1.48 : 1.12,
+                              letterSpacing: activeLetterSpacing
+                                ? `${activeLetterSpacing}em`
                                 : 'normal',
-                              fontSynthesis: rep.loadedFontFaceName ? 'none' : 'weight style',
-                              fontWeight: rep.loadedFontFaceName ? 400 : rep.bold ? 700 : 400,
-                              fontStyle: rep.loadedFontFaceName
+                              fontSynthesis: useLoadedFace ? 'none' : 'weight style',
+                              fontWeight: useLoadedFace ? 400 : rep.bold ? 700 : 400,
+                              fontStyle: useLoadedFace
                                 ? 'normal'
                                 : rep.italic
                                 ? 'italic'
@@ -4696,8 +4957,12 @@ export function DirectPdfPageEditor({
                               textAlign: rep.align ?? 'left',
                               color: rep.color,
                               margin: 0,
+                              marginTop: baselineShiftPx ? `${baselineShiftPx}px` : 0,
+                              width: hasScaleX ? `${100 / activeScaleX}%` : '100%',
+                              transform: hasScaleX ? `scaleX(${activeScaleX})` : undefined,
+                              transformOrigin: hasScaleX ? 'left top' : undefined,
                             }}
-                            className="block w-full resize-none overflow-hidden bg-transparent p-0 focus:outline-none"
+                            className="block resize-none overflow-hidden bg-transparent p-0 focus:outline-none"
                           />
                           {selected && (
                             <div
@@ -4715,6 +4980,23 @@ export function DirectPdfPageEditor({
               {/* Added Text Box Overlays */}
               {pageAnnotBuckets.addTexts.map((box) => {
                   const selected = selectedId === box.id;
+                  const useLoadedFace =
+                    Boolean(box.loadedFontFaceName) &&
+                    hasFontFaceGlyphCoverage(box.loadedFontFaceName, box.text);
+                  const activeSizePt = useLoadedFace
+                    ? box.fontSizePt
+                    : box.fallbackFontSizePt ?? box.fontSizePt;
+                  const activeLetterSpacing = useLoadedFace
+                    ? box.letterSpacingEm
+                    : box.fallbackLetterSpacingEm ?? box.letterSpacingEm;
+                  const activeScaleX = useLoadedFace
+                    ? box.scaleX ?? 1
+                    : box.fallbackScaleX ?? box.scaleX ?? 1;
+                  const hasScaleX = Math.abs(activeScaleX - 1) > 0.015;
+                  const baselineShiftPx =
+                    !useLoadedFace && box.fallbackFontSizePt && box.fallbackFontSizePt !== box.fontSizePt
+                      ? (box.fontSizePt - box.fallbackFontSizePt) * 0.89 * ptToPx
+                      : 0;
                   const textDecor = [
                     box.underline ? 'underline' : '',
                     box.strike ? 'line-through' : '',
@@ -4763,6 +5045,7 @@ export function DirectPdfPageEditor({
                         }}
                         value={box.text}
                         readOnly={isPreviewingHistory}
+                        spellCheck={false}
                         placeholder="Type text…"
                         rows={1}
                         onKeyDown={(e) => {
@@ -4809,21 +5092,16 @@ export function DirectPdfPageEditor({
                           fontFamily: buildMatchedFontFamilyStack(
                             box.fontFamily,
                             box.detectedFontName,
-                            box.loadedFontFaceName
+                            useLoadedFace ? box.loadedFontFaceName : undefined
                           ),
-                          fontSize: `${box.fontSizePt * ptToPx}px`,
-                          lineHeight:
-                            box.text.includes('\n') || Boolean(parseListPrefix(box.text))
-                              ? 1.48
-                              : box.loadedFontFaceName
-                              ? 1.12
-                              : 1.28,
-                          letterSpacing: box.letterSpacingEm
-                            ? `${box.letterSpacingEm}em`
+                          fontSize: `${activeSizePt * ptToPx}px`,
+                          lineHeight: box.text.includes('\n') ? 1.48 : 1.12,
+                          letterSpacing: activeLetterSpacing
+                            ? `${activeLetterSpacing}em`
                             : 'normal',
-                          fontSynthesis: box.loadedFontFaceName ? 'none' : 'weight style',
-                          fontWeight: box.loadedFontFaceName ? 400 : box.bold ? 700 : 400,
-                          fontStyle: box.loadedFontFaceName
+                          fontSynthesis: useLoadedFace ? 'none' : 'weight style',
+                          fontWeight: useLoadedFace ? 400 : box.bold ? 700 : 400,
+                          fontStyle: useLoadedFace
                             ? 'normal'
                             : box.italic
                             ? 'italic'
@@ -4832,8 +5110,12 @@ export function DirectPdfPageEditor({
                           textAlign: box.align,
                           color: box.color,
                           margin: 0,
+                          marginTop: baselineShiftPx ? `${baselineShiftPx}px` : 0,
+                          width: hasScaleX ? `${100 / activeScaleX}%` : '100%',
+                          transform: hasScaleX ? `scaleX(${activeScaleX})` : undefined,
+                          transformOrigin: hasScaleX ? 'left top' : undefined,
                         }}
-                        className="block w-full resize-none overflow-hidden bg-transparent p-0 focus:outline-none"
+                        className="block resize-none overflow-hidden bg-transparent p-0 focus:outline-none"
                       />
                       {selected && (
                         <div
@@ -4867,57 +5149,12 @@ export function DirectPdfPageEditor({
                   />
                 )}
               </div>
-            </div>
-          )}
-
-          {loadedPdf.pages.length > 1 && (
-            <div className="min-w-fit mx-auto mt-6 flex flex-col items-center gap-6">
-              {loadedPdf.pages
-                .filter((p) => p.pageIndex > activePageIndex)
-                .map((p) => {
-                  const baseScale = Math.min(1.45, 780 / Math.max(p.widthPt, 1));
-                  const pageScale = baseScale * (zoom / 100);
-                  const editCount = editCountByPage.get(p.pageIndex) ?? 0;
-                  return (
-                    <div
-                      key={`preview-below-${p.pageIndex}`}
-                      ref={(el) => {
-                        pageStageWrapperRefs.current[p.pageIndex] = el;
-                      }}
-                      className="scroll-mt-[128px] flex flex-col items-center gap-1.5"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          blurFocusedField();
-                          setActivePageIndex(p.pageIndex);
-                          selectElement(null);
-                        }}
-                        title={`Click to edit Page ${p.pageIndex + 1}`}
-                        style={{
-                          width: `${Math.round(p.widthPt * pageScale)}px`,
-                          height: `${Math.round(p.heightPt * pageScale)}px`,
-                        }}
-                        className="group relative block overflow-hidden border border-[#D0D5DD] bg-white shadow-[0_3px_14px_rgba(15,23,42,0.06)] transition-shadow hover:border-[#1D4ED8]/60 hover:shadow-[0_6px_22px_rgba(29,78,216,0.12)]"
-                      >
-                        <img
-                          src={p.previewDataUrl}
-                          alt={`PDF Page ${p.pageIndex + 1}`}
-                          loading="lazy"
-                          decoding="async"
-                          draggable={false}
-                          className="pointer-events-none h-full w-full select-none object-fill"
-                        />
-                        <span className="pointer-events-none absolute right-2 top-2 rounded bg-[#111827]/75 px-2 py-0.5 font-mono text-[10px] font-medium text-white tabular-nums opacity-85 group-hover:bg-[#1D4ED8] group-hover:opacity-100">
-                          Page {p.pageIndex + 1}
-                          {editCount > 0 ? ` · ${editCount} edits` : ''} · Click to edit
-                        </span>
-                      </button>
-                    </div>
-                  );
-                })}
-            </div>
-          )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Git-Style File Edit History Panel */}

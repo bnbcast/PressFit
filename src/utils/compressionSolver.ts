@@ -573,3 +573,20 @@ export function enhanceScanPixels(
 
   return data;
 }
+
+/**
+ * Selects crisp display preview DPI and JPEG quality by page count so both original
+ * document previews and vector-preserved previews remain sharp on HiDPI displays.
+ */
+export function getInspectPreviewConfig(pageCount: number): {
+  dpi: number;
+  jpegQuality: number;
+} {
+  if (pageCount > 36) {
+    return { dpi: 112, jpegQuality: 0.88 };
+  }
+  if (pageCount > 8) {
+    return { dpi: 136, jpegQuality: 0.9 };
+  }
+  return { dpi: 160, jpegQuality: 0.92 };
+}

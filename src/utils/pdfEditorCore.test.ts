@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import {
   applyAnnotationsToPdf,
+  buildMatchedFontFamilyStack,
   compileRichDocToPdf,
   convertExtractedLinesToTiptapDoc,
   DEFAULT_PAGE_SETUP,
   EDITOR_TEMPLATES,
   findDetailedOccurrencesInPdfText,
   findMatchesInPdfText,
+  hasFontFaceGlyphCoverage,
+  normalizeDetectedFontCssName,
   replaceAllInPdfPages,
   replaceSingleOccurrenceInText,
   sanitizePdfText,
@@ -502,4 +505,77 @@ test('findDetailedOccurrencesInPdfText enumerates multiple occurrences per line 
   assert.equal(updated, 'Submit to Portal then verify Gateway confirmation.');
 });
 
+test('normalizeDetectedFontCssName strips PDF subset prefixes and stacked suffixes cleanly', () => {
+  assert.equal(normalizeDetectedFontCssName('ABCDEF+CourierNewPS-BoldMT'), 'Courier New');
+  assert.equal(normalizeDetectedFontCssName('XYZABC+LiberationMono-BoldItalic'), 'Liberation Mono');
+  assert.equal(normalizeDetectedFontCssName('WFINQF+SourceSansPro-Bold'), 'Source Sans Pro');
+  assert.equal(normalizeDetectedFontCssName('ABCDEF+ArialNarrow-Italic'), 'Arial Narrow');
+  assert.equal(normalizeDetectedFontCssName('QWERTY+SegoeUI-SemiBold'), 'Segoe UI');
+  assert.equal(normalizeDetectedFontCssName('TimesNewRomanPSMT'), 'Times New Roman');
+  assert.equal(normalizeDetectedFontCssName('g_d0_f1'), '');
+  assert.equal(normalizeDetectedFontCssName('sans-serif'), '');
+  assert.equal(normalizeDetectedFontCssName('serif'), '');
+  assert.equal(normalizeDetectedFontCssName('monospace'), '');
+  assert.equal(normalizeDetectedFontCssName(''), '');
+});
+
+test('buildMatchedFontFamilyStack omits dropped loadedFontFaceName and preserves monospace/serif fallbacks', () => {
+  const withFace = buildMatchedFontFamilyStack('courier', 'ABCDEF+CourierNewPS-BoldMT', 'g_d0_f2');
+  assert.ok(withFace.startsWith('"g_d0_f2", "Courier New"'));
+  assert.ok(withFace.includes('monospace'));
+
+  const withoutFace = buildMatchedFontFamilyStack('courier', 'ABCDEF+CourierNewPS-BoldMT', undefined);
+  assert.ok(!withoutFace.includes('g_d0_f2'));
+  assert.ok(withoutFace.startsWith('"Courier New"'));
+  assert.ok(withoutFace.includes('"Liberation Mono"'));
+  assert.ok(withoutFace.endsWith('monospace'));
+
+  const sourceSans = buildMatchedFontFamilyStack('helvetica', 'GYXKLX+SourceSansPro-Regular', 'g_d0_f2');
+  assert.ok(sourceSans.startsWith('"g_d0_f2", "Source Sans Pro", "Source Sans 3"'));
+  assert.ok(buildMatchedFontFamilyStack('helvetica', 'ABCDEF+Calibri-Bold').includes('"Carlito"'));
+  assert.ok(buildMatchedFontFamilyStack('times', 'ABCDEF+Cambria').includes('"Caladea"'));
+});
+
+test('hasFontFaceGlyphCoverage returns false safely when no DOM or unloaded font face exists', () => {
+  assert.equal(hasFontFaceGlyphCoverage('g_d0_f2', 'NOMOR : 2027'), false);
+  assert.equal(hasFontFaceGlyphCoverage(undefined, '2027'), false);
+  assert.equal(hasFontFaceGlyphCoverage('g_d0_f2', ''), false);
+});
+
+test('replaceAllInPdfPages and applyAnnotationsToPdf preserve detectedFontName, scaleX, and baselineYPt', async () => {
+  const base = await createBasePdf(1);
+  const runs: DetectedPdfTextRun[] = [
+    {
+      id: 'condensed-run',
+      pageIndex: 0,
+      xPt: 54,
+      yPt: 60,
+      widthPt: 180,
+      heightPt: 14,
+      baselineYPt: 72,
+      text: 'SMK Jurusan Audio Video/',
+      fontSizePt: 10,
+      fontFamily: 'helvetica',
+      detectedFontName: 'ABCDEF+Calibri-Bold',
+      loadedFontFaceName: 'g_d0_f3',
+      scaleX: 0.9,
+      bold: true,
+      italic: false,
+      color: '#111827',
+      backgroundColor: '#FFFFFF',
+    },
+  ];
+  const res = replaceAllInPdfPages(runs, [], 'Jurusan Audio', 'Audio Video', false);
+  assert.equal(res.replacementsCount, 1);
+  const rep = res.annotations[0] as Extract<PdfPageAnnotation, { type: 'replace-text' }>;
+  assert.equal(rep.detectedFontName, 'ABCDEF+Calibri-Bold');
+  assert.equal(rep.loadedFontFaceName, 'g_d0_f3');
+  assert.equal(rep.scaleX, 0.9);
+  assert.ok(Math.abs(rep.yPt - (72 - 10 * 0.89)) < 0.05);
+
+  const pdfBytes = await applyAnnotationsToPdf(base, [rep]);
+  const reloaded = await PDFDocument.load(pdfBytes);
+  assert.equal(reloaded.getPageCount(), 1);
+  assert.ok(pdfBytes.byteLength > base.byteLength);
+});
 

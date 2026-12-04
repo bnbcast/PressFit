@@ -42,6 +42,7 @@ import {
   computeNormalizedRenderTarget,
   DISCRETE_DPI_LADDER,
   enhanceScanPixels,
+  getInspectPreviewConfig,
   solveHighestFittingDpi,
   solveTargetCompression,
 } from './compressionSolver';
@@ -1991,8 +1992,8 @@ export async function inspectPdfBytes(
     }
     const hasNativeText = charCount >= 40;
 
-    const previewDpi = pageCount > 36 ? 56 : pageCount > 8 ? 72 : 90;
-    const previewJpegQuality = pageCount > 36 ? 0.72 : 0.78;
+    const { dpi: previewDpi, jpegQuality: previewJpegQuality } =
+      getInspectPreviewConfig(pageCount);
     const rendered = await renderPdfPagesAtDpi(pdfDoc, previewDpi, (pageNum, total) => {
       onProgress?.(
         `Reading page ${pageNum} of ${total}…`,
@@ -2021,6 +2022,49 @@ export async function inspectPdfBytes(
       pageDimensions,
       originalPageDataUrls,
     };
+  } finally {
+    await cleanupPdfDocument(loadingTask, pdfDoc);
+  }
+}
+
+/**
+ * Renders a single PDF page on demand as a lossless PNG data URL at high DPI
+ * so visible pages in CompareInspector display at razor-sharp Retina clarity.
+ */
+export async function renderSinglePdfPagePreviewDataUrl(
+  pdfBytes: Uint8Array,
+  pageIndex: number,
+  dpi: number
+): Promise<string> {
+  const loadingTask = pdfjsLib.getDocument({
+    data: pdfBytes.slice(),
+    wasmUrl: PDFJS_WASM_URL,
+  });
+  const pdfDoc = await loadingTask.promise;
+  try {
+    const safePageNum = Math.max(1, Math.min(pdfDoc.numPages, pageIndex + 1));
+    const page = await pdfDoc.getPage(safePageNum);
+    try {
+      const baseViewport = page.getViewport({ scale: 1 });
+      const target = computeNormalizedRenderTarget(baseViewport.width, baseViewport.height, dpi);
+      const viewport = page.getViewport({ scale: target.scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(viewport.width));
+      canvas.height = Math.max(1, Math.round(viewport.height));
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return '';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+      const url = canvas.toDataURL('image/png');
+      canvas.width = 0;
+      canvas.height = 0;
+      return url;
+    } finally {
+      if (typeof page.cleanup === 'function') {
+        page.cleanup();
+      }
+    }
   } finally {
     await cleanupPdfDocument(loadingTask, pdfDoc);
   }
@@ -2101,7 +2145,8 @@ export async function compressPdfToTargetSize(
       originalBytes.byteLength <= targetBytes &&
       (colorMode === 'auto' || colorMode === 'color')
     ) {
-      const origPreviewDpi = pageCount > 36 ? 60 : pageCount > 12 ? 84 : 112;
+      const { dpi: origPreviewDpi, jpegQuality: origPreviewQ } =
+        getInspectPreviewConfig(pageCount);
       const rendered = await renderPdfPagesAtDpi(pdfDoc, origPreviewDpi, (pageNum, total) => {
         emitProgress(
           'finalize',
@@ -2110,7 +2155,7 @@ export async function compressPdfToTargetSize(
         );
       });
       const previewUrls = rendered.map((p) =>
-        p.canvas.toDataURL('image/jpeg', pageCount > 24 ? 0.82 : 0.9)
+        p.canvas.toDataURL('image/jpeg', origPreviewQ)
       );
       releaseRenderedPages(rendered);
       emitProgress('finalize', 'Already under target size', 1);
@@ -2146,7 +2191,8 @@ export async function compressPdfToTargetSize(
         });
         const vecDoc = await vecTask.promise;
         try {
-          const vecPreviewDpi = pageCount > 36 ? 60 : pageCount > 12 ? 84 : 114;
+          const { dpi: vecPreviewDpi, jpegQuality: vecPreviewQ } =
+            getInspectPreviewConfig(pageCount);
           const rendered = await renderPdfPagesAtDpi(vecDoc, vecPreviewDpi, (pageNum, total) => {
             emitProgress(
               'finalize',
@@ -2156,7 +2202,7 @@ export async function compressPdfToTargetSize(
           });
           const previewUrls = rendered.map((p) =>
             pageCount > 24
-              ? p.canvas.toDataURL('image/jpeg', 0.84)
+              ? p.canvas.toDataURL('image/jpeg', vecPreviewQ)
               : p.canvas.toDataURL('image/png')
           );
           releaseRenderedPages(rendered);
