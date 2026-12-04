@@ -8,10 +8,14 @@ import {
   classifyPageContent,
   cleanScanPaperForJpeg,
   encodeCcittGroup4,
+  hasNonWhiteMrcBackground,
   pack1BitDeviceGray,
   pack2BitDeviceGray,
+  prepareMrcColorLayers,
   quantizeIndexed16Color,
+  quantizeIndexedDocumentColor,
   reversePngPredictor,
+  smoothChromaForColorJpeg,
 } from './ccittG4';
 
 test('encodeCcittGroup4 compresses a dense 150 DPI simulated text page dramatically smaller than raw & Flate', () => {
@@ -547,5 +551,336 @@ test('classifyPageContent distinguishes monochrome-text, color-graphics, and pho
     }
   }
   assert.equal(classifyPageContent(photo, W, H).kind, 'photo-rich');
+});
+
+test('classifyPageContent detects small localized red stamp / blue signature instead of misclassifying as monochrome', () => {
+  const W = 240;
+  const H = 320;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+
+  // Sparse B&W text across the page
+  for (let y = 20; y < 220; y += 16) {
+    for (let x = 20; x < 210; x += 4) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 20;
+      rgba[p + 1] = 20;
+      rgba[p + 2] = 20;
+    }
+  }
+
+  // Small 10x10 saturated red stamp (< 0.14% of full page pixels)
+  for (let y = 250; y < 260; y++) {
+    for (let x = 160; x < 170; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 210;
+      rgba[p + 1] = 28;
+      rgba[p + 2] = 34;
+    }
+  }
+
+  const info = classifyPageContent(rgba, W, H);
+  assert.equal(info.hasLocalizedColor, true);
+  assert.equal(info.kind, 'color-graphics');
+});
+
+test('quantizeIndexedDocumentColor (64-color) preserves small saturated stamps amidst dense gray gradients', () => {
+  const W = 128;
+  const H = 128;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+
+  // Add 24 distinct neutral gray & pastel shades across top half (high pixel counts)
+  for (let band = 0; band < 24; band++) {
+    const shade = 24 + band * 8;
+    for (let y = band * 2; y < band * 2 + 2; y++) {
+      for (let x = 0; x < W; x++) {
+        const p = (y * W + x) * 4;
+        rgba[p] = shade;
+        rgba[p + 1] = shade;
+        rgba[p + 2] = shade;
+      }
+    }
+  }
+
+  // Small 10x10 bright crimson stamp on white paper in bottom-right
+  for (let y = 96; y < 106; y++) {
+    for (let x = 96; x < 106; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 218;
+      rgba[p + 1] = 24;
+      rgba[p + 2] = 36;
+    }
+  }
+
+  const res = quantizeIndexedDocumentColor(rgba, W, H, 64);
+  assert.ok(res.colorCount >= 16 && res.colorCount <= 64);
+  assert.equal(res.palette.length, res.colorCount * 3);
+  assert.equal(res.bpc, res.colorCount <= 16 ? 4 : 8);
+
+  // Inspect mapped color at stamp pixel (100, 100)
+  const idx = res.bpc === 4
+    ? (res.packedData[100 * Math.ceil(W / 2) + (100 >> 1)] >> ((100 & 1) === 0 ? 4 : 0)) & 0x0f
+    : res.packedData[100 * W + 100];
+  assert.notEqual(idx, 0, 'Red stamp pixel must not map to white paper index 0');
+  const pr = res.palette[idx * 3];
+  const pg = res.palette[idx * 3 + 1];
+  const pb = res.palette[idx * 3 + 2];
+  assert.ok(pr > 170 && pg < 65 && pb < 75, `Expected crimson palette entry, got RGB(${pr},${pg},${pb})`);
+});
+
+test('prepareMrcColorLayers isolates crisp text/table lines in 1-bit mask while shielding photo zones', () => {
+  const W = 160;
+  const H = 160;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+
+  // Dark text block on white paper at top (x = 20..80, y = 16..24)
+  for (let y = 18; y <= 22; y++) {
+    for (let x = 24; x <= 44; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 18;
+      rgba[p + 1] = 18;
+      rgba[p + 2] = 20;
+    }
+  }
+
+  // Continuous-tone dark portrait/photo rectangle at bottom-right (x = 80..150, y = 80..150)
+  for (let y = 80; y < 150; y++) {
+    for (let x = 80; x < 150; x++) {
+      const p = (y * W + x) * 4;
+      const tone = 35 + Math.round(((x - 80) + (y - 80)) * 0.8);
+      rgba[p] = tone;
+      rgba[p + 1] = Math.max(0, tone - 8);
+      rgba[p + 2] = Math.max(0, tone - 14);
+    }
+  }
+
+  const layers = prepareMrcColorLayers(rgba, W, H);
+  assert.ok(layers.maskInkCount > 20, 'Text strokes must be captured in maskBits');
+  assert.equal(layers.maskBits[20 * W + 30], 1, 'Dark text stroke should be masked');
+  // Photo interior must NOT enter 1-bit mask (prevents black hair/suit posterization)
+  assert.equal(layers.maskBits[115 * W + 115], 0, 'Continuous-tone photo pixel must stay out of 1-bit mask');
+  // Masked text pixel in bgRgba must be inpainted light (avoiding JPEG ringing halos under text)
+  const bgP = (20 * W + 30) * 4;
+  assert.ok(layers.bgRgba[bgP] > 200, `Expected text pixel in bgRgba inpainted light, got ${layers.bgRgba[bgP]}`);
+});
+
+test('reversePngPredictor handles multi-channel 24-bit RGB (bpp = 3) Sub/Up/Paeth streams', () => {
+  const W = 4;
+  const H = 3;
+  const bpp = 3;
+  const rowBytes = W * bpp;
+  // Raw 3x4 RGB pattern
+  const raw = new Uint8Array([
+    10, 20, 30, 12, 25, 35, 14, 30, 40, 16, 35, 45,
+    11, 22, 33, 15, 29, 39, 18, 34, 46, 20, 38, 50,
+    13, 24, 36, 17, 31, 42, 22, 39, 52, 24, 41, 55,
+  ]);
+  // Encode row 0 with Sub (1), row 1 with Up (2), row 2 with Paeth (4)
+  const filtered = new Uint8Array((rowBytes + 1) * H);
+  const paeth = (a: number, b: number, c: number) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  for (let y = 0; y < H; y++) {
+    const filter = y === 0 ? 1 : y === 1 ? 2 : 4;
+    filtered[y * (rowBytes + 1)] = filter;
+    for (let x = 0; x < rowBytes; x++) {
+      const cur = raw[y * rowBytes + x];
+      const left = x >= bpp ? raw[y * rowBytes + x - bpp] : 0;
+      const up = y > 0 ? raw[(y - 1) * rowBytes + x] : 0;
+      const upLeft = y > 0 && x >= bpp ? raw[(y - 1) * rowBytes + x - bpp] : 0;
+      const pred = filter === 1 ? left : filter === 2 ? up : paeth(left, up, upLeft);
+      filtered[y * (rowBytes + 1) + 1 + x] = (cur - pred) & 0xff;
+    }
+  }
+  const restored = reversePngPredictor(filtered, rowBytes, H, bpp);
+  assert.deepEqual(restored, raw);
+});
+
+test('smoothChromaForColorJpeg preserves luminance Y and suppresses mild chroma noise without bleeding stamps', () => {
+  const W = 12;
+  const H = 12;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const p = (y * W + x) * 4;
+      if (x < 6) {
+        // Warm paper with slight +/-3 chroma speckle
+        const d = ((x + y) & 1) === 0 ? 3 : -3;
+        rgba[p] = 220 + d;
+        rgba[p + 1] = 220;
+        rgba[p + 2] = 220 - d;
+      } else {
+        // Crisp red stamp half
+        rgba[p] = 210;
+        rgba[p + 1] = 30;
+        rgba[p + 2] = 35;
+      }
+      rgba[p + 3] = 255;
+    }
+  }
+  const paperLumBefore = (77 * rgba[(3 * W + 2) * 4] + 150 * rgba[(3 * W + 2) * 4 + 1] + 29 * rgba[(3 * W + 2) * 4 + 2]) >> 8;
+  smoothChromaForColorJpeg(rgba, W, H);
+  const pNoise = (3 * W + 2) * 4;
+  const paperLumAfter = (77 * rgba[pNoise] + 150 * rgba[pNoise + 1] + 29 * rgba[pNoise + 2]) >> 8;
+  assert.ok(Math.abs(paperLumAfter - paperLumBefore) <= 2, 'Luminance must remain preserved');
+  assert.ok(Math.abs(rgba[pNoise] - rgba[pNoise + 2]) < 6, 'Chroma speckle should be smoothed');
+  // Boundary pixel on red stamp edge (x=6, y=5) must stay vividly red
+  const pStamp = (5 * W + 6) * 4;
+  assert.ok(rgba[pStamp] > 195 && rgba[pStamp + 1] < 45, 'Red stamp edge must not bleed gray');
+});
+
+test('binarizeDocumentAdaptive and prepareMrcColorLayers preserve white text inside dark colored table headers', () => {
+  const W = 120;
+  const H = 90;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+
+  // Dark maroon/navy table header banner (y=12..34, x=10..110) with crisp white header text strokes inside
+  for (let y = 12; y < 34; y++) {
+    for (let x = 10; x < 110; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 28;
+      rgba[p + 1] = 48;
+      rgba[p + 2] = 98;
+    }
+  }
+  for (let y = 18; y < 28; y++) {
+    for (let x = 24; x <= 28; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 250;
+      rgba[p + 1] = 250;
+      rgba[p + 2] = 250;
+    }
+  }
+
+  // Dark body text stroke below the banner on white paper (y=54..66, x=24..28)
+  for (let y = 54; y < 66; y++) {
+    for (let x = 24; x <= 28; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 18;
+      rgba[p + 1] = 18;
+      rgba[p + 2] = 20;
+    }
+  }
+
+  const bits1 = binarizeDocumentAdaptive(rgba, W, H);
+  // Dark banner stays foreground (1) so white text stroke (0) stays legible
+  assert.equal(bits1[22 * W + 60], 1, 'Dark colored header banner should stay ink (1)');
+  assert.equal(bits1[22 * W + 26], 0, 'White header text inside banner must stay paper white (0)');
+  assert.equal(bits1[60 * W + 26], 1, 'Black body text must be ink (1)');
+
+  const mrc = prepareMrcColorLayers(rgba, W, H);
+  // Dark colored header banner must stay OUT of 1-bit MRC mask so white title renders smoothly in bgRgba
+  assert.equal(mrc.maskBits[22 * W + 60], 0, 'Dark colored header banner should stay out of MRC 1-bit mask');
+  assert.equal(mrc.maskBits[22 * W + 26], 0, 'White text inside colored banner stays out of mask');
+  assert.equal(mrc.maskBits[60 * W + 26], 1, 'Dark body text on white paper enters MRC 1-bit mask');
+  assert.equal(hasNonWhiteMrcBackground(mrc.bgRgba, W, H), true);
+});
+
+test('hasNonWhiteMrcBackground returns false for pure-white paper after MRC text extraction', () => {
+  const W = 80;
+  const H = 80;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+  for (let y = 20; y < 40; y += 10) {
+    for (let x = 16; x < 64; x += 6) {
+      for (let dy = 0; dy < 4; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
+          const p = ((y + dy) * W + (x + dx)) * 4;
+          rgba[p] = 15;
+          rgba[p + 1] = 15;
+          rgba[p + 2] = 15;
+        }
+      }
+    }
+  }
+  const mrc = prepareMrcColorLayers(rgba, W, H);
+  assert.ok(mrc.maskInkCount > 20);
+  assert.equal(hasNonWhiteMrcBackground(mrc.bgRgba, W, H), false);
+});
+
+test('applyPngOptimalPredictor handles 8-bit gradients with all 5 row filters and round-trips losslessly', () => {
+  const W = 96;
+  const H = 64;
+  const raw = new Uint8Array(W * H);
+  // Smooth diagonal average-like ramp (favors Average/Sub/Paeth filters including Filter 3)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      raw[y * W + x] = ((x * 3 + y * 5) >> 1) & 0xff;
+    }
+  }
+  const pred = applyPngOptimalPredictor(raw, W, H);
+  const restored = reversePngPredictor(pred, W, H);
+  assert.deepEqual(restored, raw, 'All 5 PNG predictor filters must reverse bit-exactly');
+
+  const rawFlate = zlib.deflateSync(raw);
+  const predFlate = zlib.deflateSync(pred);
+  assert.ok(
+    predFlate.byteLength < rawFlate.byteLength,
+    `Expected PNG-predicted smooth ramp (${predFlate.byteLength} B) < raw (${rawFlate.byteLength} B)`
+  );
+});
+
+test('quantizeIndexedDocumentColor supports 32-color and 128-color K-Means palettes with distinct colors preserved', () => {
+  const W = 128;
+  const H = 96;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+
+  // Fill 40 distinct color swatches across the canvas
+  for (let i = 0; i < 40; i++) {
+    const gx = (i % 8) * 16;
+    const gy = Math.floor(i / 8) * 16;
+    const r = (i * 47 + 20) % 240;
+    const g = (i * 83 + 40) % 240;
+    const b = (i * 127 + 60) % 240;
+    for (let y = gy; y < gy + 14; y++) {
+      for (let x = gx; x < gx + 14; x++) {
+        const p = (y * W + x) * 4;
+        rgba[p] = r;
+        rgba[p + 1] = g;
+        rgba[p + 2] = b;
+      }
+    }
+  }
+
+  const res32 = quantizeIndexedDocumentColor(rgba, W, H, 32);
+  assert.ok(res32.colorCount >= 16 && res32.colorCount <= 32);
+  assert.equal(res32.palette.length, res32.colorCount * 3);
+  assert.equal(res32.bpc, 8);
+
+  const res128 = quantizeIndexedDocumentColor(rgba, W, H, 128);
+  assert.ok(res128.colorCount >= 32 && res128.colorCount <= 128);
+  assert.equal(res128.palette.length, res128.colorCount * 3);
+  assert.equal(res128.bpc, 8);
+});
+
+test('binarizeDocumentAdaptive keeps solid dark covers black and inverse white text crisp white', () => {
+  const W = 96;
+  const H = 96;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  // Fill solid dark navy cover (lum ~42)
+  for (let i = 0; i < W * H; i++) {
+    const p = i * 4;
+    rgba[p] = 20;
+    rgba[p + 1] = 44;
+    rgba[p + 2] = 92;
+    rgba[p + 3] = 255;
+  }
+  // Place crisp white title stroke block in center
+  for (let y = 40; y < 52; y++) {
+    for (let x = 28; x < 68; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 250;
+      rgba[p + 1] = 250;
+      rgba[p + 2] = 250;
+    }
+  }
+  const bits = binarizeDocumentAdaptive(rgba, W, H);
+  // Dark background corners and interior must remain black (1)
+  assert.equal(bits[6 * W + 6], 1, 'Dark cover top-left must remain black (1)');
+  assert.equal(bits[88 * W + 88], 1, 'Dark cover bottom-right must remain black (1)');
+  // White title stroke in center must remain crisp white (0)
+  assert.equal(bits[46 * W + 48], 0, 'Inverse white text inside dark cover must stay white (0)');
 });
 

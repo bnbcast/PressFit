@@ -12,6 +12,8 @@ export interface SolverOptions<TPayload = unknown> {
   pageCount: number;
   priority: CompressionPriority;
   codecLabel?: string;
+  /** Optional minimum quality floor override for clean JPEG passes (prevents blocky 4:2:0 ringing). */
+  minCleanQuality?: number;
   /**
    * Encodes all pages at a specific DPI and JPEG quality (0.05..0.95)
    * and returns the exact assembled PDF byte size + opaque payload.
@@ -26,9 +28,15 @@ export interface DpiOnlySolverOptions<TPayload = unknown> {
   codecLabel: string;
   /**
    * Encodes all pages with a discrete lossless-bitdepth codec (CCITT G4 1-bit, 2-bit Flate,
-   * or 4-bit Indexed 16-Color) at the given DPI.
+   * or 4-bit Indexed 16-Color) at the given DPI. May optionally return `aborted: true`
+   * when `abortAboveBytes` is exceeded partway through multi-page encoding.
    */
-  encodeAtDpi: (dpi: number) => Promise<{ bytes: number; payload: TPayload }>;
+  encodeAtDpi: (
+    dpi: number,
+    abortAboveBytes?: number
+  ) => Promise<{ bytes: number; payload: TPayload; aborted?: boolean }>;
+  /** Optional integer midpoint probes between winning DPI and lowest failing DPI (default 0). */
+  refineMidpointSteps?: number;
   onPass?: (log: SolverPassLog, progressRatio: number) => void;
 }
 
@@ -123,13 +131,15 @@ export function chooseMasterRenderDpi(
   let dpi: number;
   if (colorMode === 'crisp-bw') {
     dpi = kbPerPage < 18 ? 170 : kbPerPage < 45 ? 204 : 248;
-  } else if (colorMode === 'color' || priority === 'smooth-photos') {
+  } else if (priority === 'smooth-photos') {
     dpi = kbPerPage < 22 ? 144 : kbPerPage < 55 ? 170 : 204;
   } else {
     dpi = kbPerPage < 18 ? 156 : kbPerPage < 45 ? 186 : 224;
   }
 
-  if (safePages > 40) {
+  if (safePages >= 75 && kbPerPage < 4) {
+    dpi = Math.min(dpi, 114);
+  } else if (safePages > 40) {
     dpi = Math.min(dpi, 132);
   } else if (safePages > 24) {
     dpi = Math.min(dpi, 156);
@@ -228,23 +238,45 @@ export function estimateStartingDpiIndex(
 export async function solveHighestFittingDpi<TPayload = unknown>(
   options: DpiOnlySolverOptions<TPayload>
 ): Promise<SolverOutcome<TPayload>> {
-  const { targetBytes, dpiLadder, codecLabel, encodeAtDpi, onPass } = options;
+  const {
+    targetBytes,
+    dpiLadder,
+    codecLabel,
+    encodeAtDpi,
+    refineMidpointSteps = 0,
+    onPass,
+  } = options;
   const passes: SolverPassLog[] = [];
   let bestFitting: SolverCandidate<TPayload> | null = null;
   let smallestOverall: SolverCandidate<TPayload> | null = null;
+  let lowestFailDpi: number | null = null;
 
-  const expectedPasses = Math.ceil(Math.log2(dpiLadder.length + 1)) + 1;
+  const expectedPasses = Math.ceil(Math.log2(dpiLadder.length + 1)) + 1 + refineMidpointSteps;
 
-  const probe = async (dpi: number): Promise<SolverCandidate<TPayload>> => {
-    const { bytes, payload } = await encodeAtDpi(dpi);
-    const fits = bytes <= targetBytes;
-    const candidate: SolverCandidate<TPayload> = { dpi, quality: 1, bytes, payload };
+  const lowestDpiInLadder = dpiLadder[dpiLadder.length - 1];
 
-    if (!smallestOverall || bytes < smallestOverall.bytes) {
+  const probe = async (dpi: number): Promise<SolverCandidate<TPayload> & { aborted: boolean }> => {
+    const canAbort = Boolean(bestFitting) || (lowestDpiInLadder !== undefined && dpi > lowestDpiInLadder);
+    const { bytes, payload, aborted = false } = await encodeAtDpi(
+      dpi,
+      canAbort ? targetBytes : undefined
+    );
+    const fits = !aborted && bytes <= targetBytes;
+    const candidate: SolverCandidate<TPayload> & { aborted: boolean } = {
+      dpi,
+      quality: 1,
+      bytes,
+      payload,
+      aborted,
+    };
+
+    if (!aborted && (!smallestOverall || bytes < smallestOverall.bytes)) {
       smallestOverall = candidate;
     }
     if (fits && (!bestFitting || candidate.dpi > bestFitting.dpi)) {
       bestFitting = candidate;
+    } else if (!fits && (lowestFailDpi === null || dpi < lowestFailDpi)) {
+      lowestFailDpi = dpi;
     }
 
     const log: SolverPassLog = {
@@ -268,12 +300,39 @@ export async function solveHighestFittingDpi<TPayload = unknown>(
   while (lowIdx <= highIdx) {
     const midIdx = (lowIdx + highIdx) >> 1;
     const res = await probe(dpiLadder[midIdx]);
-    if (res.bytes <= targetBytes) {
+    if (!res.aborted && res.bytes <= targetBytes) {
       // Fits! Try an even HIGHER DPI (smaller index)
       highIdx = midIdx - 1;
     } else {
       // Too big — step down to a lower DPI (larger index)
       lowIdx = midIdx + 1;
+    }
+  }
+
+  // Integer midpoint DPI refinement between winning rung and lowest failing rung
+  const refinedStartBest = bestFitting as SolverCandidate<TPayload> | null;
+  const refinedStartFailDpi = lowestFailDpi as number | null;
+  if (
+    refineMidpointSteps > 0 &&
+    refinedStartBest !== null &&
+    refinedStartFailDpi !== null &&
+    refinedStartFailDpi - refinedStartBest.dpi >= 2 &&
+    refinedStartBest.bytes < targetBytes * 0.97
+  ) {
+    let fitDpi = refinedStartBest.dpi;
+    let fitBytes = refinedStartBest.bytes;
+    let failDpi = refinedStartFailDpi;
+    for (let step = 0; step < refineMidpointSteps; step++) {
+      if (failDpi - fitDpi < 2 || fitBytes >= targetBytes * 0.985) break;
+      const midDpi = Math.floor((fitDpi + failDpi) / 2);
+      if (midDpi <= fitDpi || midDpi >= failDpi) break;
+      const res = await probe(midDpi);
+      if (!res.aborted && res.bytes <= targetBytes) {
+        fitDpi = midDpi;
+        fitBytes = res.bytes;
+      } else {
+        failDpi = midDpi;
+      }
     }
   }
 
@@ -291,9 +350,13 @@ export async function solveHighestFittingDpi<TPayload = unknown>(
 export async function solveTargetCompression<TPayload = unknown>(
   options: SolverOptions<TPayload>
 ): Promise<SolverOutcome<TPayload>> {
-  const { targetBytes, pageCount, priority, codecLabel, encode, onPass } = options;
+  const { targetBytes, pageCount, priority, codecLabel, minCleanQuality, encode, onPass } = options;
   const profile = getCompressionProfile(priority);
-  const { dpiTiers, cleanMinQuality, absoluteMinQuality, maxQuality } = profile;
+  const { dpiTiers, absoluteMinQuality, maxQuality } = profile;
+  const cleanMinQuality =
+    minCleanQuality !== undefined
+      ? Math.max(profile.cleanMinQuality, Math.min(maxQuality - 0.05, minCleanQuality))
+      : profile.cleanMinQuality;
 
   const passes: SolverPassLog[] = [];
   let bestFitting: SolverCandidate<TPayload> | null = null;
@@ -385,13 +448,13 @@ export async function solveTargetCompression<TPayload = unknown>(
 
     let lowQ = absoluteMinQuality;
     let highQ = cleanMinQuality;
-    for (let iter = 0; iter < 5; iter++) {
+    for (let iter = 0; iter < 6; iter++) {
       const midQ = (lowQ + highQ) / 2;
-      if (Math.abs(highQ - lowQ) < 0.02) break;
+      if (Math.abs(highQ - lowQ) < 0.015) break;
       const res = await probe(lowestDpi, midQ);
       if (res.bytes <= targetBytes) {
         lowQ = res.quality;
-        if (res.bytes >= targetBytes * 0.95) break;
+        if (res.bytes >= targetBytes * 0.985) break;
       } else {
         highQ = res.quality;
       }
@@ -407,6 +470,29 @@ export async function solveTargetCompression<TPayload = unknown>(
   const chosenDpi = dpiTiers[selectedTierIdx];
   const highProbe = await probe(chosenDpi, maxQuality);
   if (highProbe.bytes <= targetBytes) {
+    // If maxQuality fits comfortably with budget headroom, probe intermediate DPI above chosenDpi
+    if (selectedTierIdx > 0 && highProbe.bytes < targetBytes * 0.92 && passes.length <= 10) {
+      const nextUpperDpi = dpiTiers[selectedTierIdx - 1];
+      const midDpi = Math.round((chosenDpi + nextUpperDpi) / 2);
+      if (midDpi > chosenDpi && midDpi < nextUpperDpi) {
+        const midLow = await probe(midDpi, cleanMinQuality);
+        if (midLow.bytes <= targetBytes) {
+          let lo = cleanMinQuality;
+          let hi = maxQuality;
+          for (let iter = 0; iter < 4 && passes.length < 13; iter++) {
+            if (hi - lo < 0.02) break;
+            const midQ = (lo + hi) / 2;
+            const res = await probe(midDpi, midQ);
+            if (res.bytes <= targetBytes) {
+              lo = res.quality;
+              if (res.bytes >= targetBytes * 0.985) break;
+            } else {
+              hi = res.quality;
+            }
+          }
+        }
+      }
+    }
     return {
       best: bestFitting ?? highProbe,
       hitTarget: true,
@@ -418,13 +504,13 @@ export async function solveTargetCompression<TPayload = unknown>(
   if (knownLowFit && knownHighFail) {
     let lowQ = cleanMinQuality;
     let highQ = maxQuality;
-    for (let iter = 0; iter < 5; iter++) {
-      if (highQ - lowQ < 0.025) break;
+    for (let iter = 0; iter < 7 && passes.length < 14; iter++) {
+      if (highQ - lowQ < 0.015) break;
       const midQ = (lowQ + highQ) / 2;
       const res = await probe(chosenDpi, midQ);
       if (res.bytes <= targetBytes) {
         lowQ = res.quality;
-        if (res.bytes >= targetBytes * 0.955) break;
+        if (res.bytes >= targetBytes * 0.988) break;
       } else {
         highQ = res.quality;
       }

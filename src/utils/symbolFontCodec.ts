@@ -11,6 +11,7 @@ import {
   encodeCcittGroup4,
   pack1BitDeviceGray,
 } from './ccittG4';
+import { compressFlateBytes, deduplicatePdfStreams } from './pdfOptimizer';
 
 export interface BinaryPageInput {
   width: number;
@@ -836,7 +837,7 @@ function buildType3CharProcStream(w: number, h: number, adv: number, bm: Uint8Ar
   return full;
 }
 
-function attachOptimalResidualImage(
+async function attachOptimalResidualImageAsync(
   outDoc: PDFDocument,
   croppedBits: Uint8Array,
   rw: number,
@@ -848,31 +849,37 @@ function attachOptimalResidualImage(
 
   let bestFlate: ReturnType<PDFDocument['context']['flateStream']> | null = null;
   if (g4.byteLength > packed.byteLength * 0.25) {
-    const rawFlate = outDoc.context.flateStream(packed, {
-      Type: PDFName.of('XObject'),
-      Subtype: PDFName.of('Image'),
-      Width: rw,
-      Height: rh,
-      ColorSpace: PDFName.of('DeviceGray'),
-      BitsPerComponent: 1,
-    });
+    const rawFlateBytes = await compressFlateBytes(outDoc, packed);
     const predicted = applyPngOptimalPredictor(packed, rowBytes, rh);
-    const predParms = PDFDict.withContext(outDoc.context);
-    predParms.set(PDFName.of('Predictor'), PDFNumber.of(15));
-    predParms.set(PDFName.of('Colors'), PDFNumber.of(1));
-    predParms.set(PDFName.of('BitsPerComponent'), PDFNumber.of(1));
-    predParms.set(PDFName.of('Columns'), PDFNumber.of(rw));
-    const predFlate = outDoc.context.flateStream(predicted, {
-      Type: PDFName.of('XObject'),
-      Subtype: PDFName.of('Image'),
-      Width: rw,
-      Height: rh,
-      ColorSpace: PDFName.of('DeviceGray'),
-      BitsPerComponent: 1,
-      DecodeParms: predParms,
-    });
-    bestFlate =
-      predFlate.getContentsSize() + 45 < rawFlate.getContentsSize() ? predFlate : rawFlate;
+    const predFlateBytes = await compressFlateBytes(outDoc, predicted);
+
+    if (predFlateBytes.byteLength + 45 < rawFlateBytes.byteLength) {
+      const predParms = PDFDict.withContext(outDoc.context);
+      predParms.set(PDFName.of('Predictor'), PDFNumber.of(15));
+      predParms.set(PDFName.of('Colors'), PDFNumber.of(1));
+      predParms.set(PDFName.of('BitsPerComponent'), PDFNumber.of(1));
+      predParms.set(PDFName.of('Columns'), PDFNumber.of(rw));
+      bestFlate = outDoc.context.stream(predFlateBytes, {
+        Type: PDFName.of('XObject'),
+        Subtype: PDFName.of('Image'),
+        Width: rw,
+        Height: rh,
+        ColorSpace: PDFName.of('DeviceGray'),
+        BitsPerComponent: 1,
+        Filter: PDFName.of('FlateDecode'),
+        DecodeParms: predParms,
+      });
+    } else {
+      bestFlate = outDoc.context.stream(rawFlateBytes, {
+        Type: PDFName.of('XObject'),
+        Subtype: PDFName.of('Image'),
+        Width: rw,
+        Height: rh,
+        ColorSpace: PDFName.of('DeviceGray'),
+        BitsPerComponent: 1,
+        Filter: PDFName.of('FlateDecode'),
+      });
+    }
   }
 
   if (!bestFlate || g4.byteLength <= bestFlate.getContentsSize()) {
@@ -1129,6 +1136,25 @@ export async function buildSymbolFontPdfFromBitmaps(
   let residualInstances = 0;
   const reconstructedPages: Array<{ width: number; height: number; bits: Uint8Array }> = [];
 
+  const resCache = new Map<
+    string,
+    Array<{
+      rw: number;
+      rh: number;
+      bytes: Uint8Array;
+      ref: ReturnType<PDFDocument['context']['register']>;
+    }>
+  >();
+
+  const hashResidual = (rw: number, rh: number, bytes: Uint8Array): string => {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < bytes.length; i++) {
+      h ^= bytes[i];
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return `${rw}x${rh}:${bytes.length}:${h.toString(16)}`;
+  };
+
   for (let pi = 0; pi < pages.length; pi++) {
     const { width: w, height: h, widthPt: wPt, heightPt: hPt } = pages[pi];
     const res = pagesResiduals[pi];
@@ -1272,8 +1298,24 @@ export async function buildSymbolFontPdfFromBitmaps(
           y * rw
         );
       }
-      const resStream = attachOptimalResidualImage(outDoc, cropped, rw, rh);
-      resRef = outDoc.context.register(resStream);
+
+      const rKey = hashResidual(rw, rh, cropped);
+      const bucket = resCache.get(rKey);
+      let cachedMatch = bucket?.find((entry) => {
+        if (entry.rw !== rw || entry.rh !== rh || entry.bytes.length !== cropped.length) return false;
+        for (let k = 0; k < cropped.length; k++) {
+          if (entry.bytes[k] !== cropped[k]) return false;
+        }
+        return true;
+      });
+      if (!cachedMatch) {
+        const resStream = await attachOptimalResidualImageAsync(outDoc, cropped, rw, rh);
+        const newRef = outDoc.context.register(resStream);
+        cachedMatch = { rw, rh, bytes: cropped, ref: newRef };
+        if (bucket) bucket.push(cachedMatch);
+        else resCache.set(rKey, [cachedMatch]);
+      }
+      resRef = cachedMatch.ref;
       parts.push(`q ${rw} 0 0 ${rh} ${rMinX} ${h - rMinY - rh} cm /Im0 Do Q\n`);
     }
 
@@ -1346,7 +1388,11 @@ export async function buildSymbolFontPdfFromBitmaps(
 
     parts.push('Q\n');
 
-    const contentStream = outDoc.context.flateStream(encodeLatin1(parts.join('')));
+    const rawContent = encodeLatin1(parts.join(''));
+    const flateContent = await compressFlateBytes(outDoc, rawContent);
+    const contentStream = outDoc.context.stream(flateContent, {
+      Filter: PDFName.of('FlateDecode'),
+    });
     const pageFonts = PDFDict.withContext(outDoc.context);
     for (let fi = 0; fi < fontRefs.length; fi++) {
       pageFonts.set(PDFName.of(`F${fi}`), fontRefs[fi]);
@@ -1369,6 +1415,7 @@ export async function buildSymbolFontPdfFromBitmaps(
     if (yieldFn && (pi + 1) % 3 === 0) await yieldFn();
   }
 
+  deduplicatePdfStreams(outDoc);
   const pdfBytes = await outDoc.save({ useObjectStreams: true });
   return {
     pdfBytes,

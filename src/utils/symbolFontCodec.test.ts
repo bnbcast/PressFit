@@ -291,3 +291,35 @@ test('buildSymbolFontPdfFromBitmaps creates valid multi-page Type 3 symbol PDF w
   const protos = clusterGlyphSymbols(extracted, 36);
   assert.equal(protos.length, 2);
 });
+
+test('buildSymbolFontPdfFromBitmaps deduplicates identical residual artwork streams across pages', async () => {
+  const w = 180;
+  const h = 180;
+  const makePageWithResidual = (seedOffset: number) => {
+    const bits = new Uint8Array(w * h);
+    // Large 140x140 high-entropy illustration block (exceeds maxGlyphSize so enters residual layer)
+    let state = (seedOffset + 1) * 2654435761;
+    for (let y = 20; y < 160; y++) {
+      for (let x = 20; x < 160; x++) {
+        state = (state * 1664525 + 1013904223) >>> 0;
+        if ((state >>> 24) > 128) bits[y * w + x] = 1;
+      }
+    }
+    return { width: w, height: h, widthPt: 595, heightPt: 842, bits };
+  };
+
+  const same8 = Array.from({ length: 8 }, () => makePageWithResidual(0));
+  const distinct8 = Array.from({ length: 8 }, (_, idx) => makePageWithResidual(idx));
+
+  const dedupPdf = await buildSymbolFontPdfFromBitmaps(same8, 120);
+  const uniquePdf = await buildSymbolFontPdfFromBitmaps(distinct8, 120);
+
+  const dedupDoc = await PDFDocument.load(dedupPdf.pdfBytes);
+  const uniqueDoc = await PDFDocument.load(uniquePdf.pdfBytes);
+  assert.ok(dedupDoc.getPageCount() === 8 && uniqueDoc.getPageCount() === 8);
+  assert.ok(
+    dedupPdf.pdfBytes.byteLength < uniquePdf.pdfBytes.byteLength * 0.4,
+    `Expected residual dedup PDF (${dedupPdf.pdfBytes.byteLength} B) < 40% of unique PDF (${uniquePdf.pdfBytes.byteLength} B)`
+  );
+});
+

@@ -455,6 +455,7 @@ export function DirectPdfPageEditor({
   const editorRootRef = useRef<HTMLDivElement | null>(null);
   const stageViewportRef = useRef<HTMLDivElement | null>(null);
   const canvasSurfaceRef = useRef<HTMLDivElement | null>(null);
+  const pageStageWrapperRefs = useRef<Array<HTMLDivElement | null>>([]);
   const activeMatchRef = useRef<HTMLDivElement | null>(null);
   const findBarRef = useRef<HTMLDivElement | null>(null);
   const findInputRef = useRef<HTMLInputElement | null>(null);
@@ -1862,11 +1863,17 @@ export function DirectPdfPageEditor({
       const vpRect = viewport.getBoundingClientRect();
       const stageRect = canvasSurfaceRef.current.getBoundingClientRect();
       const stageOffsetLeft = stageRect.left - vpRect.left + viewport.scrollLeft;
-      const stageOffsetTop = stageRect.top - vpRect.top + viewport.scrollTop;
       const targetX = stageOffsetLeft + boxAnchor.centerXPt * ptToPx;
-      const targetY = stageOffsetTop + boxAnchor.centerYPt * ptToPx;
       viewport.scrollLeft = Math.max(0, targetX - viewport.clientWidth / 2);
-      viewport.scrollTop = Math.max(0, targetY - viewport.clientHeight / 2);
+
+      if (isFullscreen) {
+        const stageOffsetTop = stageRect.top - vpRect.top + viewport.scrollTop;
+        const targetY = stageOffsetTop + boxAnchor.centerYPt * ptToPx;
+        viewport.scrollTop = Math.max(0, targetY - viewport.clientHeight / 2);
+      } else {
+        const docTop = window.scrollY + stageRect.top + boxAnchor.centerYPt * ptToPx;
+        window.scrollTo({ top: Math.max(0, docTop - window.innerHeight / 2) });
+      }
       return;
     }
 
@@ -1876,11 +1883,21 @@ export function DirectPdfPageEditor({
       const ratio = anchor.newZoom / Math.max(1, anchor.oldZoom);
       const vpRect = viewport.getBoundingClientRect();
       const relX = anchor.clientX - vpRect.left;
-      const relY = anchor.clientY - vpRect.top;
       viewport.scrollLeft = Math.max(0, (viewport.scrollLeft + relX) * ratio - relX);
-      viewport.scrollTop = Math.max(0, (viewport.scrollTop + relY) * ratio - relY);
+      if (isFullscreen) {
+        const relY = anchor.clientY - vpRect.top;
+        viewport.scrollTop = Math.max(0, (viewport.scrollTop + relY) * ratio - relY);
+      } else if (canvasSurfaceRef.current) {
+        const stageRect = canvasSurfaceRef.current.getBoundingClientRect();
+        const deltaH = stageRect.height * (1 - 1 / ratio);
+        const relStageFrac = Math.max(
+          0,
+          Math.min(1, (anchor.clientY - stageRect.top) / Math.max(1, stageRect.height))
+        );
+        window.scrollBy({ top: deltaH * relStageFrac });
+      }
     }
-  }, [activeDocId, activePageIndex, ptToPx, zoom]);
+  }, [activeDocId, activePageIndex, isFullscreen, ptToPx, zoom]);
 
   // Resize visible textareas only on zoom, page, or active tab changes (typing resizes in onChange directly)
   useEffect(() => {
@@ -4036,6 +4053,12 @@ export function DirectPdfPageEditor({
                       blurFocusedField();
                       setActivePageIndex(p.pageIndex);
                       selectElement(null);
+                      window.requestAnimationFrame(() => {
+                        pageStageWrapperRefs.current[p.pageIndex]?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'start',
+                        });
+                      });
                     }}
                     className={`rounded-lg border p-1.5 text-left transition-colors ${
                       active
@@ -4062,12 +4085,12 @@ export function DirectPdfPageEditor({
           </aside>
         )}
 
-        {/* Spacious Google-Docs-Style Interactive Page Stage */}
+        {/* Spacious Google-Docs-Style Interactive Page Stage (full height in normal mode so main web scrollbar scrolls all the way down) */}
         <div
           ref={stageViewportRef}
           data-testid="pdf-editor-viewport"
-          className={`min-w-0 overflow-auto rounded-xl border border-[#E4E7EC] bg-[#EEF1F5] px-4 pb-8 pt-3 ${
-            isFullscreen ? 'flex-1 min-h-0' : 'max-h-[calc(100vh-210px)]'
+          className={`min-w-0 rounded-xl border border-[#E4E7EC] bg-[#EEF1F5] px-4 pt-3 ${
+            isFullscreen ? 'flex-1 min-h-0 overflow-auto pb-8' : 'overflow-x-auto pb-12'
           }`}
         >
           {currentPage && (
@@ -4138,8 +4161,64 @@ export function DirectPdfPageEditor({
             </div>
           )}
 
+          {loadedPdf.pages.length > 1 && (
+            <div className="min-w-fit mx-auto flex flex-col items-center gap-6">
+              {loadedPdf.pages
+                .filter((p) => p.pageIndex < activePageIndex)
+                .map((p) => {
+                  const baseScale = Math.min(1.45, 780 / Math.max(p.widthPt, 1));
+                  const pageScale = baseScale * (zoom / 100);
+                  const editCount = editCountByPage.get(p.pageIndex) ?? 0;
+                  return (
+                    <div
+                      key={`preview-above-${p.pageIndex}`}
+                      ref={(el) => {
+                        pageStageWrapperRefs.current[p.pageIndex] = el;
+                      }}
+                      className="scroll-mt-[128px] flex flex-col items-center gap-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          blurFocusedField();
+                          setActivePageIndex(p.pageIndex);
+                          selectElement(null);
+                        }}
+                        title={`Click to edit Page ${p.pageIndex + 1}`}
+                        style={{
+                          width: `${Math.round(p.widthPt * pageScale)}px`,
+                          height: `${Math.round(p.heightPt * pageScale)}px`,
+                        }}
+                        className="group relative block overflow-hidden border border-[#D0D5DD] bg-white shadow-[0_3px_14px_rgba(15,23,42,0.06)] transition-shadow hover:border-[#1D4ED8]/60 hover:shadow-[0_6px_22px_rgba(29,78,216,0.12)]"
+                      >
+                        <img
+                          src={p.previewDataUrl}
+                          alt={`PDF Page ${p.pageIndex + 1}`}
+                          loading="lazy"
+                          decoding="async"
+                          draggable={false}
+                          className="pointer-events-none h-full w-full select-none object-fill"
+                        />
+                        <span className="pointer-events-none absolute right-2 top-2 rounded bg-[#111827]/75 px-2 py-0.5 font-mono text-[10px] font-medium text-white tabular-nums opacity-85 group-hover:bg-[#1D4ED8] group-hover:opacity-100">
+                          Page {p.pageIndex + 1}
+                          {editCount > 0 ? ` · ${editCount} edits` : ''} · Click to edit
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+
           {currentPage && (
-            <div className="min-w-fit mx-auto flex flex-col items-center">
+            <div
+              ref={(el) => {
+                pageStageWrapperRefs.current[activePageIndex] = el;
+              }}
+              className={`min-w-fit mx-auto flex flex-col items-center scroll-mt-[128px] ${
+                activePageIndex > 0 ? 'mt-6' : ''
+              }`}
+            >
               <div
                 ref={canvasSurfaceRef}
                 data-testid="pdf-editor-page-stage"
@@ -4788,6 +4867,55 @@ export function DirectPdfPageEditor({
                   />
                 )}
               </div>
+            </div>
+          )}
+
+          {loadedPdf.pages.length > 1 && (
+            <div className="min-w-fit mx-auto mt-6 flex flex-col items-center gap-6">
+              {loadedPdf.pages
+                .filter((p) => p.pageIndex > activePageIndex)
+                .map((p) => {
+                  const baseScale = Math.min(1.45, 780 / Math.max(p.widthPt, 1));
+                  const pageScale = baseScale * (zoom / 100);
+                  const editCount = editCountByPage.get(p.pageIndex) ?? 0;
+                  return (
+                    <div
+                      key={`preview-below-${p.pageIndex}`}
+                      ref={(el) => {
+                        pageStageWrapperRefs.current[p.pageIndex] = el;
+                      }}
+                      className="scroll-mt-[128px] flex flex-col items-center gap-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          blurFocusedField();
+                          setActivePageIndex(p.pageIndex);
+                          selectElement(null);
+                        }}
+                        title={`Click to edit Page ${p.pageIndex + 1}`}
+                        style={{
+                          width: `${Math.round(p.widthPt * pageScale)}px`,
+                          height: `${Math.round(p.heightPt * pageScale)}px`,
+                        }}
+                        className="group relative block overflow-hidden border border-[#D0D5DD] bg-white shadow-[0_3px_14px_rgba(15,23,42,0.06)] transition-shadow hover:border-[#1D4ED8]/60 hover:shadow-[0_6px_22px_rgba(29,78,216,0.12)]"
+                      >
+                        <img
+                          src={p.previewDataUrl}
+                          alt={`PDF Page ${p.pageIndex + 1}`}
+                          loading="lazy"
+                          decoding="async"
+                          draggable={false}
+                          className="pointer-events-none h-full w-full select-none object-fill"
+                        />
+                        <span className="pointer-events-none absolute right-2 top-2 rounded bg-[#111827]/75 px-2 py-0.5 font-mono text-[10px] font-medium text-white tabular-nums opacity-85 group-hover:bg-[#1D4ED8] group-hover:opacity-100">
+                          Page {p.pageIndex + 1}
+                          {editCount > 0 ? ` · ${editCount} edits` : ''} · Click to edit
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
             </div>
           )}
         </div>

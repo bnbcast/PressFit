@@ -179,3 +179,107 @@ test('chooseMasterRenderDpi scales down master DPI on dense multi-page tight-bud
   assert.equal(tight16Pages, 156);
   assert.ok(huge50Pages <= 132);
 });
+
+test('chooseMasterRenderDpi gives color mode full sharp-text master DPI parity with auto', () => {
+  assert.equal(
+    chooseMasterRenderDpi(2, 500 * 1024, 'color', 'balanced'),
+    chooseMasterRenderDpi(2, 500 * 1024, 'auto', 'balanced')
+  );
+  assert.equal(
+    chooseMasterRenderDpi(10, 200 * 1024, 'color', 'sharp-text'),
+    chooseMasterRenderDpi(10, 200 * 1024, 'auto', 'sharp-text')
+  );
+  // smooth-photos keeps a lower master ceiling than balanced/sharp-text
+  const smoothColorDpi = chooseMasterRenderDpi(2, 500 * 1024, 'color', 'smooth-photos');
+  assert.ok(smoothColorDpi <= 204 && smoothColorDpi < 224);
+});
+
+test('solveTargetCompression honors optional minCleanQuality override', async () => {
+  const targetBytes = 135 * 1024;
+  const outcome = await solveTargetCompression({
+    targetBytes,
+    pageCount: 3,
+    priority: 'balanced',
+    minCleanQuality: 0.48,
+    encode: createRealisticScanModel(3),
+  });
+
+  assert.equal(outcome.hitTarget, true);
+  assert.ok(outcome.best.bytes <= targetBytes);
+  // At minCleanQuality = 0.48, either quality stays >= 0.48 (on fitting DPI) or falls to lowest floor
+  assert.ok(outcome.best.quality >= 0.48 || outcome.best.dpi === 36);
+});
+
+test('solveHighestFittingDpi honors early-abort estimates and never aborts lowest ladder DPI when needed', async () => {
+  const targetBytes = 100 * 1024;
+  const ladder = [144, 108, 72, 48, 36];
+  const calls: Array<{ dpi: number; aborted: boolean }> = [];
+
+  const outcome = await solveHighestFittingDpi({
+    targetBytes,
+    dpiLadder: ladder,
+    codecLabel: '1-bit',
+    encodeAtDpi: async (dpi, abortAboveBytes) => {
+      const simulatedBytes = dpi * 1600;
+      const shouldAbort = abortAboveBytes !== undefined && simulatedBytes > abortAboveBytes;
+      calls.push({ dpi, aborted: shouldAbort });
+      return {
+        bytes: simulatedBytes,
+        payload: { dpi },
+        aborted: shouldAbort,
+      };
+    },
+  });
+
+  assert.equal(outcome.hitTarget, true);
+  assert.equal(outcome.best.dpi, 48);
+  assert.ok(calls.some((c) => c.dpi === 72 && c.aborted), 'Oversized upper probe should abort early');
+
+  // When nothing fits even at lowest DPI, lowest DPI must receive abortAboveBytes === undefined
+  let lowestAbortArg: number | undefined = 123;
+  const missOutcome = await solveHighestFittingDpi({
+    targetBytes: 10 * 1024,
+    dpiLadder: [72, 48, 36],
+    codecLabel: '1-bit',
+    encodeAtDpi: async (dpi, abortAboveBytes) => {
+      if (dpi === 36) lowestAbortArg = abortAboveBytes;
+      const simulatedBytes = dpi * 1000;
+      const shouldAbort = abortAboveBytes !== undefined && simulatedBytes > abortAboveBytes;
+      return { bytes: simulatedBytes, payload: { dpi }, aborted: shouldAbort };
+    },
+  });
+
+  assert.equal(missOutcome.hitTarget, false);
+  assert.equal(lowestAbortArg, undefined);
+  assert.equal(missOutcome.best.dpi, 36);
+});
+
+test('chooseMasterRenderDpi caps 104-page tight budgets safely while keeping small docs sharp', () => {
+  const mega104 = chooseMasterRenderDpi(104, 200 * 1024, 'color', 'balanced');
+  assert.ok(mega104 <= 114, `Expected <= 114 DPI for 104 pages in 200 KB, got ${mega104}`);
+});
+
+test('solveHighestFittingDpi refines integer DPI above discrete rung when refineMidpointSteps > 0', async () => {
+  const targetBytes = 100 * 1024;
+  const ladder = [144, 108, 72, 48, 36];
+  const outcome = await solveHighestFittingDpi({
+    targetBytes,
+    dpiLadder: ladder,
+    codecLabel: '1-bit',
+    refineMidpointSteps: 3,
+    encodeAtDpi: async (dpi, abortAboveBytes) => {
+      // 48 DPI = 76.8 KB (fits cleanly with slack), 72 DPI = 115.2 KB (overflows), max fitting integer is 64 DPI
+      const simulatedBytes = dpi * 1600;
+      const shouldAbort = abortAboveBytes !== undefined && simulatedBytes > abortAboveBytes;
+      return { bytes: simulatedBytes, payload: { dpi }, aborted: shouldAbort };
+    },
+  });
+
+  assert.equal(outcome.hitTarget, true);
+  assert.ok(outcome.best.bytes <= targetBytes);
+  assert.ok(
+    outcome.best.dpi > 48 && outcome.best.dpi <= 64,
+    `Expected refined integer DPI in (48, 64], got ${outcome.best.dpi}`
+  );
+});
+

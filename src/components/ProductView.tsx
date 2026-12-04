@@ -254,15 +254,15 @@ export function ProductView({
       } else if (kbPerPage >= 30) {
         colorMode = 'color';
         priority = 'balanced';
-        codecLabel = '16-Color Crisp Indexed';
-        dpiRange = '130–165 DPI';
-        note = 'Preserves red/blue official stamps and clean white paper at higher DPI than JPEG.';
+        codecLabel = '64-Color / 16-Color Indexed';
+        dpiRange = '135–185 DPI';
+        note = 'Preserves red/blue official stamps and clean white paper at high DPI with zero JPEG ringing.';
       } else {
-        colorMode = 'auto';
+        colorMode = 'color';
         priority = 'sharp-text';
-        codecLabel = '2-Bit Gray / CCITT G4 Fallback';
-        dpiRange = '120–150 DPI';
-        note = 'Tight per-page budget: Auto mode switches to crisp high-contrast codecs for readability.';
+        codecLabel = 'MRC Crisp Text + Color';
+        dpiRange = '115–155 DPI';
+        note = 'Separates razor-sharp 1-bit text over a clean color layer to preserve stamps & signatures at tight caps.';
       }
     } else {
       // Forms & Tables

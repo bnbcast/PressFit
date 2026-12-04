@@ -29,7 +29,7 @@ const COLOR_MODES: Array<{ id: ScanColorMode; label: string; hint: string }> = [
   {
     id: 'color',
     label: 'Color',
-    hint: 'Preserves full color stamps and diagrams (auto-switches to 16-color crisp indexed if JPEG drops below 100 DPI).',
+    hint: 'Preserves full color stamps, diagrams & photos using 64/16-color indexed, MRC crisp-text layering, and clean JPEG.',
   },
   {
     id: 'grayscale',

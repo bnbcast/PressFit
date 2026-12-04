@@ -10,6 +10,10 @@ export type OutputCodec =
   | 'ccitt-g4-1bit'
   | 'flate-2bit-gray'
   | 'indexed-16-color'
+  | 'indexed-32-color'
+  | 'indexed-64-color'
+  | 'indexed-128-color'
+  | 'mrc-color'
   | 'hybrid-smart'
   | 'sharpened-jpeg'
   | 'original-lossless';
