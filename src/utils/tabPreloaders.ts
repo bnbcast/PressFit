@@ -6,11 +6,54 @@ export function loadRemotionShowcaseModule() {
   return import('../components/RemotionShowcaseSection');
 }
 
+export function loadPdfEditorModule() {
+  return import('../components/PdfEditorStudioView');
+}
+
+export function loadPdfToolsModule() {
+  return import('../components/PdfToolsHubView');
+}
+
+export function loadBatchQueueModule() {
+  return import('../components/BatchQueueView');
+}
+
+export function loadCompareInspectorModule() {
+  return import('../components/CompareInspector');
+}
+
+export function loadGuideViewModule() {
+  return import('../components/GuideView');
+}
+
+export function loadPdfEngineModule() {
+  return import('./pdfEngine');
+}
+
 export function preloadSection(section: ActiveNavSection): void {
-  if (section !== 'product') return;
   if (preloaded.has(section)) return;
   preloaded.add(section);
-  void loadRemotionShowcaseModule();
+  switch (section) {
+    case 'product':
+      void loadRemotionShowcaseModule();
+      break;
+    case 'editor':
+      void loadPdfEditorModule();
+      break;
+    case 'tools':
+      void loadPdfToolsModule();
+      break;
+    case 'workspace':
+      void loadPdfEngineModule();
+      void loadCompareInspectorModule();
+      break;
+    case 'queue':
+      void loadBatchQueueModule();
+      break;
+    case 'guide':
+      void loadGuideViewModule();
+      break;
+  }
 }
 
 export function scheduleIdleSectionPreload(): () => void {

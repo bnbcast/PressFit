@@ -62,6 +62,7 @@ jobs:
           fi
           echo "Building with VITE_BASE_PATH=$BASE_PATH"
           VITE_BASE_PATH="$BASE_PATH" npm run build
+          cp dist/index.html dist/404.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

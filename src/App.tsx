@@ -1,16 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FilePenLine, Files, FileUp, Loader2, Wrench, X } from 'lucide-react';
-import { BatchQueueView } from './components/BatchQueueView';
 import { BrandMark } from './components/BrandMark';
-import { CompareInspector } from './components/CompareInspector';
 import { ControlRail } from './components/ControlRail';
 import { DropEmptyState } from './components/DropEmptyState';
-import { GuideView } from './components/GuideView';
-import {
-  PdfEditorStudioView,
-  type ExternalEditorOpenRequest,
-} from './components/PdfEditorStudioView';
-import { PdfToolsHubView } from './components/PdfToolsHubView';
+import type { ExternalEditorOpenRequest } from './components/PdfEditorStudioView';
 import { ProductView } from './components/ProductView';
 import { TopBar } from './components/TopBar';
 import type { FileEditHistoryRecord } from './types/editor';
@@ -27,6 +20,12 @@ import { clampProgressPercent } from './utils/compressionProgress';
 import { computeFileKey } from './utils/editorGitHistory';
 import { buildRealComparePairFromQueueItem } from './remotion/videoCatalog';
 import {
+  loadBatchQueueModule,
+  loadCompareInspectorModule,
+  loadGuideViewModule,
+  loadPdfEditorModule,
+  loadPdfEngineModule,
+  loadPdfToolsModule,
   preloadSection,
   scheduleIdleSectionPreload,
 } from './utils/tabPreloaders';
@@ -39,10 +38,6 @@ import {
   validateTargetSize,
 } from './utils/formatters';
 import {
-  compressPdfToTargetSize,
-  inspectPdfBytes,
-} from './utils/pdfEngine';
-import {
   deleteAllLocalBrowserData,
   getSavedSessionMeta,
   loadSessionSnapshot,
@@ -51,6 +46,31 @@ import {
   type PersistedEditorDraft,
   type SessionMeta,
 } from './utils/sessionStorage';
+
+const PdfEditorStudioView = lazy(() =>
+  loadPdfEditorModule().then((m) => ({ default: m.PdfEditorStudioView }))
+);
+const PdfToolsHubView = lazy(() =>
+  loadPdfToolsModule().then((m) => ({ default: m.PdfToolsHubView }))
+);
+const BatchQueueView = lazy(() =>
+  loadBatchQueueModule().then((m) => ({ default: m.BatchQueueView }))
+);
+const CompareInspector = lazy(() =>
+  loadCompareInspectorModule().then((m) => ({ default: m.CompareInspector }))
+);
+const GuideView = lazy(() =>
+  loadGuideViewModule().then((m) => ({ default: m.GuideView }))
+);
+
+function SectionLoadingFallback({ label }: { label: string }) {
+  return (
+    <div className="flex min-h-[260px] items-center justify-center rounded-xl border border-[#E4E7EC] bg-white p-8 text-sm text-[#4B5563]">
+      <Loader2 className="mr-2.5 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
+      <span>{label}</span>
+    </div>
+  );
+}
 
 const DEFAULT_SETTINGS: CompressionSettings = {
   targetValue: '200',
@@ -484,6 +504,7 @@ export default function App() {
       folderId: string | null = null,
       actionLabel = 'Uploaded'
     ) => {
+      const { inspectPdfBytes } = await loadPdfEngineModule();
       const inspected = await inspectPdfBytes(bytes, onProgress);
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const now = Date.now();
@@ -698,6 +719,7 @@ export default function App() {
       );
 
       try {
+        const { compressPdfToTargetSize } = await loadPdfEngineModule();
         const result = await compressPdfToTargetSize({
           originalBytes: itemToCompress.originalBytes,
           targetBytes: check.targetBytes,
@@ -1109,26 +1131,28 @@ export default function App() {
             className={activeSection === 'editor' ? '' : 'hidden'}
             aria-hidden={activeSection !== 'editor'}
           >
-            <PdfEditorStudioView
-              isActive={activeSection === 'editor'}
-              sessionQueue={queue}
-              externalOpenRequest={pendingEditorRequest}
-              restoredDraft={restoredEditorDraft}
-              restoredTabs={restoredEditorTabs}
-              restoredActiveTabFileKey={restoredActiveTabFileKey}
-              savedFileHistories={fileHistories}
-              sessionResetNonce={sessionResetNonce}
-              sessionRetention={sessionRetention}
-              sessionMeta={sessionMeta}
-              isSavingSession={isSavingSession}
-              onEditorStateChange={setEditorDraft}
-              onEditorTabsChange={handleEditorTabsChange}
-              onFileHistoryChange={handleFileHistoryChange}
-              onEnableAutosave={() => handleChangeSessionRetention('1d')}
-              onFlushAutosaveNow={() => void persistSessionNow()}
-              onSendPdfToCompressor={handleSendPdfToCompressor}
-              onSavePdfToSession={handleSavePdfToSession}
-            />
+            <Suspense fallback={<SectionLoadingFallback label="Loading PDF Editor Studio…" />}>
+              <PdfEditorStudioView
+                isActive={activeSection === 'editor'}
+                sessionQueue={queue}
+                externalOpenRequest={pendingEditorRequest}
+                restoredDraft={restoredEditorDraft}
+                restoredTabs={restoredEditorTabs}
+                restoredActiveTabFileKey={restoredActiveTabFileKey}
+                savedFileHistories={fileHistories}
+                sessionResetNonce={sessionResetNonce}
+                sessionRetention={sessionRetention}
+                sessionMeta={sessionMeta}
+                isSavingSession={isSavingSession}
+                onEditorStateChange={setEditorDraft}
+                onEditorTabsChange={handleEditorTabsChange}
+                onFileHistoryChange={handleFileHistoryChange}
+                onEnableAutosave={() => handleChangeSessionRetention('1d')}
+                onFlushAutosaveNow={() => void persistSessionNow()}
+                onSendPdfToCompressor={handleSendPdfToCompressor}
+                onSavePdfToSession={handleSavePdfToSession}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -1138,16 +1162,18 @@ export default function App() {
             className={activeSection === 'tools' ? '' : 'hidden'}
             aria-hidden={activeSection !== 'tools'}
           >
-            <PdfToolsHubView
-              activeTool={activeTool}
-              onSelectTool={setActiveTool}
-              sessionQueue={queue}
-              onAddSessionFiles={handleAddSessionFiles}
-              isLoadingSessionFiles={isLoadingFiles}
-              onSendPdfToCompressor={handleSendPdfToCompressor}
-              onOpenCompressor={() => setActiveSection('workspace')}
-              onOpenEditor={() => setActiveSection('editor')}
-            />
+            <Suspense fallback={<SectionLoadingFallback label="Loading PDF Toolkit…" />}>
+              <PdfToolsHubView
+                activeTool={activeTool}
+                onSelectTool={setActiveTool}
+                sessionQueue={queue}
+                onAddSessionFiles={handleAddSessionFiles}
+                isLoadingSessionFiles={isLoadingFiles}
+                onSendPdfToCompressor={handleSendPdfToCompressor}
+                onOpenCompressor={() => setActiveSection('workspace')}
+                onOpenEditor={() => setActiveSection('editor')}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -1259,18 +1285,20 @@ export default function App() {
             )}
 
             {activeItem ? (
-              <CompareInspector
-                key={activeItem.id}
-                item={activeItem}
-                settings={settings}
-                targetLabel={targetLabel}
-                canCompress={canCompressActive}
-                onCompressActive={handleCompressActive}
-                onDownload={handleDownloadItem}
-                onRestoreOriginal={handleRestoreOriginalItem}
-                onRemove={handleRemoveItem}
-                onRecompressCrispBw={handleRecompressCrispBw}
-              />
+              <Suspense fallback={<SectionLoadingFallback label="Loading comparison inspector…" />}>
+                <CompareInspector
+                  key={activeItem.id}
+                  item={activeItem}
+                  settings={settings}
+                  targetLabel={targetLabel}
+                  canCompress={canCompressActive}
+                  onCompressActive={handleCompressActive}
+                  onDownload={handleDownloadItem}
+                  onRestoreOriginal={handleRestoreOriginalItem}
+                  onRemove={handleRemoveItem}
+                  onRecompressCrispBw={handleRecompressCrispBw}
+                />
+              </Suspense>
             ) : (
               <DropEmptyState
                 onFilesSelected={handleFilesSelected}
@@ -1290,42 +1318,44 @@ export default function App() {
             className={activeSection === 'queue' ? '' : 'hidden'}
             aria-hidden={activeSection !== 'queue'}
           >
-            <BatchQueueView
-              items={queue}
-              folders={folders}
-              fileHistories={fileHistories}
-              activeId={activeItem?.id ?? null}
-              targetLabel={targetLabel}
-              canCompressAll={targetValidation.valid && !isCompressingAny && queue.length > 0}
-              isCompressingAny={isCompressingAny}
-              sessionRetention={sessionRetention}
-              sessionMeta={sessionMeta}
-              isSavingSession={isSavingSession}
-              onChangeSessionRetention={handleChangeSessionRetention}
-              onSaveSessionNow={() => void persistSessionNow()}
-              onDeleteAllLocalData={handleDeleteAllLocalData}
-              onCreateFolder={handleCreateFolder}
-              onRenameFolder={handleRenameFolder}
-              onDeleteFolder={handleDeleteFolder}
-              onMoveItemsToFolder={handleMoveItemsToFolder}
-              onRenameItem={handleRenameItem}
-              onInspectItem={handleInspectFromQueue}
-              onOpenInEditor={handleOpenInEditor}
-              onOpenTool={handleOpenTool}
-              onCompressAll={handleCompressAll}
-              onCompressSelected={handleCompressSelected}
-              onRestoreOriginal={handleRestoreOriginalItem}
-              onRestoreOriginalItems={handleRestoreOriginalItems}
-              onDownloadItem={handleDownloadItem}
-              onDownloadOriginalItem={handleDownloadOriginalItem}
-              onDownloadAll={handleDownloadAll}
-              onRemoveItem={handleRemoveItem}
-              onRemoveItems={handleRemoveItems}
-              onClearAll={handleClearAll}
-              onSingleUploadClick={openSingleFilePicker}
-              onBulkUploadClick={openBulkFilePicker}
-              onFilesSelected={handleFilesSelected}
-            />
+            <Suspense fallback={<SectionLoadingFallback label="Loading file queue…" />}>
+              <BatchQueueView
+                items={queue}
+                folders={folders}
+                fileHistories={fileHistories}
+                activeId={activeItem?.id ?? null}
+                targetLabel={targetLabel}
+                canCompressAll={targetValidation.valid && !isCompressingAny && queue.length > 0}
+                isCompressingAny={isCompressingAny}
+                sessionRetention={sessionRetention}
+                sessionMeta={sessionMeta}
+                isSavingSession={isSavingSession}
+                onChangeSessionRetention={handleChangeSessionRetention}
+                onSaveSessionNow={() => void persistSessionNow()}
+                onDeleteAllLocalData={handleDeleteAllLocalData}
+                onCreateFolder={handleCreateFolder}
+                onRenameFolder={handleRenameFolder}
+                onDeleteFolder={handleDeleteFolder}
+                onMoveItemsToFolder={handleMoveItemsToFolder}
+                onRenameItem={handleRenameItem}
+                onInspectItem={handleInspectFromQueue}
+                onOpenInEditor={handleOpenInEditor}
+                onOpenTool={handleOpenTool}
+                onCompressAll={handleCompressAll}
+                onCompressSelected={handleCompressSelected}
+                onRestoreOriginal={handleRestoreOriginalItem}
+                onRestoreOriginalItems={handleRestoreOriginalItems}
+                onDownloadItem={handleDownloadItem}
+                onDownloadOriginalItem={handleDownloadOriginalItem}
+                onDownloadAll={handleDownloadAll}
+                onRemoveItem={handleRemoveItem}
+                onRemoveItems={handleRemoveItems}
+                onClearAll={handleClearAll}
+                onSingleUploadClick={openSingleFilePicker}
+                onBulkUploadClick={openBulkFilePicker}
+                onFilesSelected={handleFilesSelected}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -1334,7 +1364,9 @@ export default function App() {
             className={activeSection === 'guide' ? '' : 'hidden'}
             aria-hidden={activeSection !== 'guide'}
           >
-            <GuideView onReturnToWorkspace={() => setActiveSection('workspace')} />
+            <Suspense fallback={<SectionLoadingFallback label="Loading compression guide…" />}>
+              <GuideView onReturnToWorkspace={() => setActiveSection('workspace')} />
+            </Suspense>
           </div>
         )}
       </main>

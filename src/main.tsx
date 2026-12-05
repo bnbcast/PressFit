@@ -7,10 +7,15 @@ import './documentTitle';
 declare global {
   interface Window {
     __PF_APP_MOUNTED__?: boolean;
+    __PF_MARK_MOUNTED__?: () => void;
   }
 }
 
-window.__PF_APP_MOUNTED__ = true;
+if (typeof window.__PF_MARK_MOUNTED__ === 'function') {
+  window.__PF_MARK_MOUNTED__();
+} else {
+  window.__PF_APP_MOUNTED__ = true;
+}
 
 createRoot(document.getElementById('root')!).render(
   <AppErrorBoundary>

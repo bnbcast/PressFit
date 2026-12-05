@@ -5,15 +5,35 @@
   }
 
   var bootShown = false;
+  var bootTimerId = null;
+
+  function removeBootFallback() {
+    var existing = document.getElementById('pf-boot-fallback');
+    if (existing && existing.parentNode) {
+      existing.parentNode.removeChild(existing);
+    }
+    bootShown = false;
+  }
+
+  window.__PF_MARK_MOUNTED__ = function () {
+    window.__PF_APP_MOUNTED__ = true;
+    if (bootTimerId !== null) {
+      window.clearTimeout(bootTimerId);
+      bootTimerId = null;
+    }
+    removeBootFallback();
+  };
+
   function showBootFallback(reason) {
     if (bootShown || window.__PF_APP_MOUNTED__) return;
     var root = document.getElementById('root');
-    if (!root || root.children.length > 0) return;
+    if (root && root.children.length > 0) return;
     bootShown = true;
 
     var outer = document.createElement('div');
+    outer.id = 'pf-boot-fallback';
     outer.style.cssText =
-      'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#F7F8FA;font-family:system-ui,-apple-system,sans-serif;color:#111827;';
+      'position:fixed;inset:0;z-index:9999;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#F7F8FA;font-family:system-ui,-apple-system,sans-serif;color:#111827;';
 
     var card = document.createElement('div');
     card.style.cssText =
@@ -40,13 +60,21 @@
     card.appendChild(body);
     card.appendChild(btn);
     outer.appendChild(card);
-    root.replaceChildren(outer);
+    document.body.appendChild(outer);
   }
 
   window.addEventListener('error', function (e) {
-    if (!window.__PF_APP_MOUNTED__) {
-      showBootFallback(e && (e.message || (e.error && e.error.message)));
+    if (window.__PF_APP_MOUNTED__) return;
+    // Ignore third-party/extension errors from unrelated origins
+    if (e && e.filename && window.location && window.location.origin) {
+      try {
+        var errOrigin = new URL(e.filename, window.location.href).origin;
+        if (errOrigin !== window.location.origin) return;
+      } catch (_ignored) {}
     }
+    var msg = e && (e.message || (e.error && e.error.message));
+    if (msg === 'Script error.') return;
+    showBootFallback(msg);
   });
 
   window.addEventListener('unhandledrejection', function (e) {
@@ -56,9 +84,12 @@
     }
   });
 
-  window.setTimeout(function () {
+  bootTimerId = window.setTimeout(function () {
+    bootTimerId = null;
     if (!window.__PF_APP_MOUNTED__) {
-      showBootFallback('The workspace module took too long to initialize. Reload to retry.');
+      showBootFallback(
+        'The workspace is taking longer than expected to load. Please check your connection or reload to retry.'
+      );
     }
-  }, 8000);
+  }, 25000);
 })();
