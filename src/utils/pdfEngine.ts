@@ -634,67 +634,28 @@ async function create1BitStreamAndSourceAsync(
   return { stream, packed: flateRaw, width: p.width, height: p.height };
 }
 
-async function createOptimal1BitImageMaskStreamAsync(
+interface MrcEncodedMaskPayload {
+  kind: 'ccitt' | 'flate-raw' | 'flate-pred';
+  bytes: Uint8Array;
+}
+
+function build1BitMaskStreamFromPayload(
   outDoc: PDFDocument,
-  bits: Uint8Array,
+  payload: MrcEncodedMaskPayload,
   width: number,
   height: number
 ) {
-  const g4Bytes = encodeCcittGroup4(bits, width, height);
-  const flateRaw = pack1BitDeviceGray(bits, width, height);
   const decodeArr = PDFArray.withContext(outDoc.context);
   decodeArr.push(PDFNumber.of(0));
   decodeArr.push(PDFNumber.of(1));
 
-  let bestFlateStream: ReturnType<PDFDocument['context']['stream']> | null = null;
-  if (g4Bytes.byteLength > flateRaw.byteLength * 0.25) {
-    const rowBytes = Math.ceil(width / 8);
-    const predicted = applyPngOptimalPredictor(flateRaw, rowBytes, height);
-    const [rawFlateBytes, predFlateBytes] = await Promise.all([
-      compressFlateBytes(outDoc, flateRaw),
-      compressFlateBytes(outDoc, predicted),
-    ]);
-
-    if (predFlateBytes.byteLength + 45 < rawFlateBytes.byteLength) {
-      const decodeParms = PDFDict.withContext(outDoc.context);
-      decodeParms.set(PDFName.of('Predictor'), PDFNumber.of(15));
-      decodeParms.set(PDFName.of('Colors'), PDFNumber.of(1));
-      decodeParms.set(PDFName.of('BitsPerComponent'), PDFNumber.of(1));
-      decodeParms.set(PDFName.of('Columns'), PDFNumber.of(width));
-
-      bestFlateStream = outDoc.context.stream(predFlateBytes, {
-        Type: PDFName.of('XObject'),
-        Subtype: PDFName.of('Image'),
-        Width: width,
-        Height: height,
-        ImageMask: PDFBool.True,
-        BitsPerComponent: 1,
-        Decode: decodeArr,
-        Filter: PDFName.of('FlateDecode'),
-        DecodeParms: decodeParms,
-      });
-    } else {
-      bestFlateStream = outDoc.context.stream(rawFlateBytes, {
-        Type: PDFName.of('XObject'),
-        Subtype: PDFName.of('Image'),
-        Width: width,
-        Height: height,
-        ImageMask: PDFBool.True,
-        BitsPerComponent: 1,
-        Decode: decodeArr,
-        Filter: PDFName.of('FlateDecode'),
-      });
-    }
-  }
-
-  if (!bestFlateStream || g4Bytes.byteLength <= bestFlateStream.getContentsSize()) {
+  if (payload.kind === 'ccitt') {
     const decodeParms = PDFDict.withContext(outDoc.context);
     decodeParms.set(PDFName.of('K'), PDFNumber.of(-1));
     decodeParms.set(PDFName.of('Columns'), PDFNumber.of(width));
     decodeParms.set(PDFName.of('Rows'), PDFNumber.of(height));
     decodeParms.set(PDFName.of('BlackIs1'), PDFBool.False);
-
-    return outDoc.context.stream(g4Bytes, {
+    return outDoc.context.stream(payload.bytes, {
       Type: PDFName.of('XObject'),
       Subtype: PDFName.of('Image'),
       Width: width,
@@ -707,7 +668,75 @@ async function createOptimal1BitImageMaskStreamAsync(
     });
   }
 
-  return bestFlateStream;
+  if (payload.kind === 'flate-pred') {
+    const decodeParms = PDFDict.withContext(outDoc.context);
+    decodeParms.set(PDFName.of('Predictor'), PDFNumber.of(15));
+    decodeParms.set(PDFName.of('Colors'), PDFNumber.of(1));
+    decodeParms.set(PDFName.of('BitsPerComponent'), PDFNumber.of(1));
+    decodeParms.set(PDFName.of('Columns'), PDFNumber.of(width));
+    return outDoc.context.stream(payload.bytes, {
+      Type: PDFName.of('XObject'),
+      Subtype: PDFName.of('Image'),
+      Width: width,
+      Height: height,
+      ImageMask: PDFBool.True,
+      BitsPerComponent: 1,
+      Decode: decodeArr,
+      Filter: PDFName.of('FlateDecode'),
+      DecodeParms: decodeParms,
+    });
+  }
+
+  return outDoc.context.stream(payload.bytes, {
+    Type: PDFName.of('XObject'),
+    Subtype: PDFName.of('Image'),
+    Width: width,
+    Height: height,
+    ImageMask: PDFBool.True,
+    BitsPerComponent: 1,
+    Decode: decodeArr,
+    Filter: PDFName.of('FlateDecode'),
+  });
+}
+
+async function createOptimal1BitImageMaskStreamAsync(
+  outDoc: PDFDocument,
+  bits: Uint8Array,
+  width: number,
+  height: number,
+  prepared?: MrcPreparedPageLayer
+) {
+  if (prepared?.encodedMask) {
+    return build1BitMaskStreamFromPayload(outDoc, prepared.encodedMask, width, height);
+  }
+
+  const g4Bytes = encodeCcittGroup4(bits, width, height);
+  const flateRaw = pack1BitDeviceGray(bits, width, height);
+
+  let bestFlatePayload: MrcEncodedMaskPayload | null = null;
+  if (g4Bytes.byteLength > flateRaw.byteLength * 0.25) {
+    const rowBytes = Math.ceil(width / 8);
+    const predicted = applyPngOptimalPredictor(flateRaw, rowBytes, height);
+    const [rawFlateBytes, predFlateBytes] = await Promise.all([
+      compressFlateBytes(outDoc, flateRaw),
+      compressFlateBytes(outDoc, predicted),
+    ]);
+
+    bestFlatePayload =
+      predFlateBytes.byteLength + 45 < rawFlateBytes.byteLength
+        ? { kind: 'flate-pred', bytes: predFlateBytes }
+        : { kind: 'flate-raw', bytes: rawFlateBytes };
+  }
+
+  const winner: MrcEncodedMaskPayload =
+    !bestFlatePayload || g4Bytes.byteLength <= bestFlatePayload.bytes.byteLength
+      ? { kind: 'ccitt', bytes: g4Bytes }
+      : bestFlatePayload;
+
+  if (prepared) {
+    prepared.encodedMask = winner;
+  }
+  return build1BitMaskStreamFromPayload(outDoc, winner, width, height);
 }
 
 interface MrcPreparedPageLayer {
@@ -715,6 +744,8 @@ interface MrcPreparedPageLayer {
   maskInkCount: number;
   bgRgba: Uint8ClampedArray;
   hasBg: boolean;
+  encodedMask?: MrcEncodedMaskPayload;
+  smallBgCache?: Map<string, ImageData>;
 }
 
 interface MrcCacheEntry {
@@ -815,7 +846,13 @@ async function attachMrcColorPage(
     return { streamBytes: jpg.byteLength, previewFn };
   }
 
-  const maskStream = await createOptimal1BitImageMaskStreamAsync(outDoc, maskBits, p.width, p.height);
+  const maskStream = await createOptimal1BitImageMaskStreamAsync(
+    outDoc,
+    maskBits,
+    p.width,
+    p.height,
+    prepared
+  );
   const maskSize = maskStream.getContentsSize();
   const maskRef = outDoc.context.register(maskStream);
 
@@ -845,26 +882,55 @@ async function attachMrcColorPage(
   }
 
   const safeBgQuality = Math.max(0.16, Math.min(0.92, bgQuality));
-  // Smooth continuous bgScale curve eliminates sudden byte jumps across Q refinement
-  const defaultBgScale = Math.max(0.32, Math.min(0.80, 0.16 + safeBgQuality * 0.72));
+  // Higher continuous bgScale curve keeps colored stamps, headings, white-on-dark headers & photos crisp
+  const defaultBgScale = Math.max(0.42, Math.min(0.95, 0.28 + safeBgQuality * 0.74));
   const bgScale = overrideBgScale ?? defaultBgScale;
-  const fullBgCanvas = document.createElement('canvas');
-  fullBgCanvas.width = p.width;
-  fullBgCanvas.height = p.height;
+  const bgW = Math.max(36, Math.round(p.width * bgScale));
+  const bgH = Math.max(36, Math.round(p.height * bgScale));
+  const smallBgKey = `${bgW}x${bgH}`;
+  const cachedSmallBg = prepared.smallBgCache?.get(smallBgKey);
+
   let smallBgCanvas: HTMLCanvasElement | null = null;
+  let fullBgCanvas: HTMLCanvasElement | null = null;
   let bgJpg: Uint8Array;
   try {
-    const fullBgCtx = fullBgCanvas.getContext('2d');
-    if (!fullBgCtx) throw new Error('Canvas 2D context unavailable.');
-    fullBgCtx.putImageData(new ImageData(new Uint8ClampedArray(bgRgba), p.width, p.height), 0, 0);
+    if (cachedSmallBg) {
+      smallBgCanvas = document.createElement('canvas');
+      smallBgCanvas.width = bgW;
+      smallBgCanvas.height = bgH;
+      const smallCtx = smallBgCanvas.getContext('2d');
+      if (!smallCtx) throw new Error('Canvas 2D context unavailable.');
+      smallCtx.putImageData(cachedSmallBg, 0, 0);
+    } else {
+      fullBgCanvas = document.createElement('canvas');
+      fullBgCanvas.width = p.width;
+      fullBgCanvas.height = p.height;
+      const fullBgCtx = fullBgCanvas.getContext('2d');
+      if (!fullBgCtx) throw new Error('Canvas 2D context unavailable.');
+      fullBgCtx.putImageData(new ImageData(new Uint8ClampedArray(bgRgba), p.width, p.height), 0, 0);
 
-    const bgW = Math.max(36, Math.round(p.width * bgScale));
-    const bgH = Math.max(36, Math.round(p.height * bgScale));
-    smallBgCanvas = downsampleCanvasHighQuality(fullBgCanvas, bgW, bgH);
+      smallBgCanvas = downsampleCanvasHighQuality(fullBgCanvas, bgW, bgH);
+      if (bgW >= 16 && bgH >= 16) {
+        const smallCtx = smallBgCanvas.getContext('2d', { willReadFrequently: true });
+        if (smallCtx) {
+          const bgImg = smallCtx.getImageData(0, 0, bgW, bgH);
+          cleanScanPaperForJpeg(bgImg.data, bgW, bgH, 'gentle');
+          smoothChromaForColorJpeg(bgImg.data, bgW, bgH);
+          if (bgScale < 0.96) {
+            applyUnsharpMask(bgImg.data, bgW, bgH, 0.3);
+          }
+          smallCtx.putImageData(bgImg, 0, 0);
+          if (!prepared.smallBgCache) prepared.smallBgCache = new Map();
+          prepared.smallBgCache.set(smallBgKey, bgImg);
+        }
+      }
+    }
     bgJpg = await canvasToJpegBytes(smallBgCanvas, safeBgQuality);
   } finally {
-    fullBgCanvas.width = 0;
-    fullBgCanvas.height = 0;
+    if (fullBgCanvas) {
+      fullBgCanvas.width = 0;
+      fullBgCanvas.height = 0;
+    }
     if (smallBgCanvas) {
       smallBgCanvas.width = 0;
       smallBgCanvas.height = 0;
@@ -1601,6 +1667,54 @@ async function encodeCanvasForVectorMode(
       const imgData = ctx.getImageData(0, 0, nw, nh);
       enhanceScanPixels(imgData.data, 'grayscale');
       ctx.putImageData(imgData, 0, 0);
+    }
+  } else {
+    const ctx = outCanvas.getContext('2d', { willReadFrequently: true });
+    if (ctx) {
+      const imgData = ctx.getImageData(0, 0, nw, nh);
+      const info = classifyPageContent(imgData.data, nw, nh);
+      let indexedCandidate: {
+        stream: Awaited<ReturnType<typeof createOptimalFlateImageStreamAsync>>;
+        byteLength: number;
+      } | null = null;
+      if (info.kind !== 'photo-rich' && nw >= 16 && nh >= 16) {
+        const q = quantizeIndexedDocumentColor(imgData.data, nw, nh, 64);
+        const colorSpace = createIndexedColorSpace(doc, q.palette, q.colorCount);
+        const idxStream = await createOptimalFlateImageStreamAsync(
+          doc,
+          q.packedData,
+          nw,
+          nh,
+          q.bpc,
+          colorSpace
+        );
+        indexedCandidate = {
+          stream: idxStream,
+          byteLength: idxStream.getContentsSize(),
+        };
+      }
+
+      cleanScanPaperForJpeg(imgData.data, nw, nh, 'gentle');
+      smoothChromaForColorJpeg(imgData.data, nw, nh);
+      applyUnsharpMask(imgData.data, nw, nh, 0.28);
+      ctx.putImageData(imgData, 0, 0);
+
+      const newJpg = await canvasToJpegBytes(outCanvas, quality);
+      if (indexedCandidate && indexedCandidate.byteLength <= newJpg.byteLength * 1.12) {
+        return indexedCandidate;
+      }
+      return {
+        stream: doc.context.stream(newJpg, {
+          Type: PDFName.of('XObject'),
+          Subtype: PDFName.of('Image'),
+          Width: nw,
+          Height: nh,
+          ColorSpace: PDFName.of('DeviceRGB'),
+          BitsPerComponent: 8,
+          Filter: PDFName.of('DCTDecode'),
+        }),
+        byteLength: newJpg.byteLength,
+      };
     }
   }
 
@@ -2773,18 +2887,31 @@ export async function compressPdfToTargetSize(
         if (!a.hitTarget && !b.hitTarget) {
           return a.byteLength <= b.byteLength ? a : b;
         }
-        // Prefer crisp text codecs (MRC / Indexed / Hybrid / 2-Bit) over low-Q blocky JPEG at comparable DPI
+        // Score candidates by effective typographic sharpness + anti-aliased cleanliness at the achieved DPI
         const score = (c: FinalCandidate): number => {
           let s = c.dpi;
-          if (c.codec === 'sharpened-jpeg' && c.quality < 0.45) {
-            s -= 14;
-          }
-          if (c.codec === 'indexed-128-color') {
-            s += 6;
+          if (c.codec === 'sharpened-jpeg') {
+            if (c.quality < 0.42) {
+              s -= 24;
+            } else if (c.quality < 0.56) {
+              s -= 15;
+            } else if (c.quality < 0.64) {
+              s -= 4;
+            } else {
+              s += 4;
+            }
+          } else if (c.codec === 'mrc-color' || c.codec === 'hybrid-smart') {
+            s += c.dpi >= 144 ? 14 : c.quality >= 0.48 ? 4 : 1;
+          } else if (c.codec === 'indexed-128-color') {
+            s += 16;
           } else if (c.codec === 'indexed-64-color') {
-            s += 4;
+            s += 14;
           } else if (c.codec === 'indexed-32-color') {
-            s += 2;
+            s += 12;
+          } else if (c.codec === 'indexed-16-color') {
+            s += 5;
+          } else if (c.codec === 'flate-2bit-gray') {
+            s += 8;
           }
           return s;
         };
@@ -2912,18 +3039,20 @@ export async function compressPdfToTargetSize(
                   : (mrcFallback ?? fullHybrid)!;
             }
           } else {
-            const hybrid2Bit = await runHybridSmart(strictKinds, '2bit', 0.64, 104, useMrc);
-            if (hybrid2Bit && hybrid2Bit.dpi >= 120) {
+            const hybrid2Bit = await runHybridSmart(strictKinds, '2bit', 0.66, 104, useMrc);
+            if (hybrid2Bit && hybrid2Bit.dpi >= 144) {
               chosen = hybrid2Bit;
             } else {
               const hybrid1Bit = await runHybridSmart(
                 strictKinds,
                 '1bit',
-                0.56,
-                hybrid2Bit ? hybrid2Bit.dpi + 18 : 92,
+                0.58,
+                hybrid2Bit ? hybrid2Bit.dpi + 20 : 92,
                 true
               );
-              if (hybrid1Bit) {
+              if (hybrid1Bit && hybrid2Bit) {
+                chosen = pickBetterCandidate(hybrid2Bit, hybrid1Bit);
+              } else if (hybrid1Bit) {
                 chosen = hybrid1Bit;
               } else if (hybrid2Bit) {
                 chosen = hybrid2Bit;
@@ -2931,14 +3060,14 @@ export async function compressPdfToTargetSize(
                 const fullHybrid = await runHybridSmart(
                   strictKinds,
                   '1bit',
-                  0.52,
+                  0.54,
                   undefined,
                   true,
                   true,
                   undefined,
                   91
                 );
-                const mrcFallback = await runMrcColor(0.54);
+                const mrcFallback = await runMrcColor(0.58);
                 chosen =
                   fullHybrid && mrcFallback
                     ? pickBetterCandidate(fullHybrid, mrcFallback)
@@ -2948,63 +3077,73 @@ export async function compressPdfToTargetSize(
           }
         } else if (isColorGraphics) {
           if (priority === 'smooth-photos' && kbPerPage >= 75) {
-            const jpegCand = await runSharpenedJpeg(false, 0.48);
-            if (jpegCand.hitTarget && jpegCand.dpi >= 120) {
+            const jpegCand = await runSharpenedJpeg(false, 0.5);
+            if (jpegCand.hitTarget && jpegCand.dpi >= 144 && jpegCand.quality >= 0.56) {
               chosen = jpegCand;
             } else {
-              const idx128 = await runIndexed128Color(jpegCand.hitTarget ? jpegCand.dpi + 8 : 108);
-              if (idx128) {
-                chosen = idx128;
-              } else {
-                const idx64 = await runIndexed64Color(jpegCand.hitTarget ? jpegCand.dpi + 8 : 96);
-                chosen = idx64 ?? jpegCand;
-              }
+              const mrcBetter = await runMrcColor(
+                0.68,
+                jpegCand.hitTarget ? Math.max(96, jpegCand.dpi + 4) : 96
+              );
+              const idx128 = await runIndexed128Color(
+                jpegCand.hitTarget ? jpegCand.dpi + 8 : 108
+              );
+              let best = jpegCand;
+              if (mrcBetter) best = pickBetterCandidate(best, mrcBetter);
+              if (idx128) best = pickBetterCandidate(best, idx128);
+              chosen = best;
             }
-          } else if (kbPerPage < 6.5) {
-            // Very tight per-page color budget (e.g. 104-page packet into 200 KB / 500 KB):
-            // Bypass high-DPI 128/64/32/16-color indexed probes and binary-search MRC Color directly.
-            const mrcDirectQ = kbPerPage < 2.5 ? 0.2 : kbPerPage < 5 ? 0.34 : 0.48;
-            const mrcDirectScale = kbPerPage < 2.5 ? 0.28 : undefined;
-            chosen = (await runMrcColor(
-              mrcDirectQ,
-              undefined,
-              [104, 84, 72, 60, 48, 42, 36, 32, 28, 24, 20],
-              undefined,
-              mrcDirectScale
-            ))!;
+          } else if (kbPerPage < 24) {
+            // Tight color budget (< 24 KB/page):
+            // MRC Color encodes dark text/tables with crisp 1-bit CCITT G4 at high DPI while preserving color stamps & fills.
+            const mrcFloor = kbPerPage < 6.5 ? undefined : 84;
+            const mrcQ = kbPerPage < 2.5 ? 0.22 : kbPerPage < 6.5 ? 0.4 : kbPerPage < 12 ? 0.52 : 0.62;
+            const mrcScale = kbPerPage < 2.5 ? 0.32 : undefined;
+            const customDpi = kbPerPage < 6.5 ? [104, 84, 72, 60, 48, 42, 36, 32, 28, 24, 20] : undefined;
+            const mrcCand = await runMrcColor(mrcQ, mrcFloor, customDpi, undefined, mrcScale);
+            if (mrcCand && mrcCand.dpi >= 120) {
+              chosen = mrcCand;
+            } else if (mrcCand) {
+              const idx16 = await runIndexed16Color(mrcCand.dpi + 16);
+              chosen = idx16 ? pickBetterCandidate(mrcCand, idx16) : mrcCand;
+            } else {
+              const fullMrc = (await runMrcColor(0.5, undefined, undefined, 83))!;
+              const minIdx16 = fullMrc.hitTarget ? Math.max(42, fullMrc.dpi) : undefined;
+              const idx16Retry = await runIndexed16Color(minIdx16, undefined, 95);
+              chosen = idx16Retry ? pickBetterCandidate(fullMrc, idx16Retry) : fullMrc;
+            }
           } else {
-            // Color diagrams, PRDs, tables, stamped white-paper forms:
-            // Try crisp 128-Color -> 64-Color -> 32-Color -> 16-Color -> compact MRC Color!
-            const idx128 = kbPerPage >= 45 ? await runIndexed128Color(120) : null;
+            // Moderate-to-generous color graphics / stamped forms (>= 24 KB/page):
+            // Prioritize smooth anti-aliased 128/64/32-Color Predicted Indexed first (matches Auto clarity)
+            // and only engage MRC or 16-color if higher-palette Indexed cannot fit cleanly.
+            const idx128 = kbPerPage >= 60 ? await runIndexed128Color(112) : null;
             if (idx128) {
               chosen = idx128;
             } else {
-              const idx64 = await runIndexed64Color(114);
-              if (idx64) {
+              const idx64 = await runIndexed64Color(104);
+              if (idx64 && (priority !== 'sharp-text' || idx64.dpi >= 132)) {
                 chosen = idx64;
               } else {
-                const idx32 = await runIndexed32Color(108);
-                if (idx32) {
-                  chosen = idx32;
+                const idx32 = await runIndexed32Color(104);
+                if (idx32 && (priority !== 'sharp-text' || idx32.dpi >= 136)) {
+                  chosen = idx64 ? pickBetterCandidate(idx64, idx32) : idx32;
                 } else {
-                  const idx16 = await runIndexed16Color(100);
-                  if (idx16) {
-                    chosen = idx16;
+                  const baseIndexed = idx64 ?? idx32;
+                  const mrcFloor = baseIndexed ? Math.max(108, baseIndexed.dpi + 12) : 96;
+                  const mrcCand = await runMrcColor(kbPerPage >= 70 ? 0.68 : 0.62, mrcFloor);
+                  if (baseIndexed && mrcCand) {
+                    chosen = pickBetterCandidate(baseIndexed, mrcCand);
+                  } else if (baseIndexed ?? mrcCand) {
+                    chosen = (baseIndexed ?? mrcCand)!;
                   } else {
-                    const mrcFloor = kbPerPage < 6 ? 76 : 100;
-                    const mrcQ = kbPerPage < 5 ? 0.38 : 0.56;
-                    const mrc = await runMrcColor(mrcQ, mrcFloor);
-                    if (mrc) {
-                      chosen = mrc;
+                    const idx16 = await runIndexed16Color(96);
+                    if (idx16) {
+                      chosen = idx16;
                     } else {
-                      const fullMrc = (await runMrcColor(kbPerPage < 5 ? 0.34 : 0.5, undefined, undefined, mrcFloor - 1))!;
-                      if (fullMrc.hitTarget && fullMrc.dpi >= 64) {
-                        chosen = fullMrc;
-                      } else {
-                        const minIdx16Dpi = fullMrc.hitTarget ? Math.max(36, fullMrc.dpi) : undefined;
-                        const idx16Retry = await runIndexed16Color(minIdx16Dpi, undefined, 99);
-                        chosen = idx16Retry ? pickBetterCandidate(fullMrc, idx16Retry) : fullMrc;
-                      }
+                      const fullMrc = (await runMrcColor(0.54, undefined, undefined, 95))!;
+                      const minIdx16 = fullMrc.hitTarget ? Math.max(42, fullMrc.dpi) : undefined;
+                      const idx16Retry = await runIndexed16Color(minIdx16, undefined, 95);
+                      chosen = idx16Retry ? pickBetterCandidate(fullMrc, idx16Retry) : fullMrc;
                     }
                   }
                 }
@@ -3014,37 +3153,39 @@ export async function compressPdfToTargetSize(
         } else {
           // Photo-rich color documents (scanned color contracts with photos/stamps, IDs, brochures)
           if (priority === 'smooth-photos') {
-            const jpegCand = await runSharpenedJpeg(false, kbPerPage < 15 ? 0.34 : 0.46);
-            if (jpegCand.hitTarget && jpegCand.dpi >= 96) {
+            const jpegCand = await runSharpenedJpeg(false, kbPerPage < 15 ? 0.36 : 0.48);
+            if (jpegCand.hitTarget && jpegCand.dpi >= 132 && jpegCand.quality >= 0.54) {
               chosen = jpegCand;
             } else {
               const mrcBetter = await runMrcColor(
-                kbPerPage < 6 ? 0.38 : 0.6,
-                jpegCand.hitTarget ? jpegCand.dpi + 16 : undefined
+                kbPerPage < 6 ? 0.4 : 0.66,
+                jpegCand.hitTarget ? Math.max(84, jpegCand.dpi + 8) : undefined
               );
               chosen = mrcBetter ? pickBetterCandidate(mrcBetter, jpegCand) : jpegCand;
             }
-          } else if (kbPerPage >= 110) {
-            const jpegCand = await runSharpenedJpeg(false, 0.48);
-            if (jpegCand.hitTarget && jpegCand.dpi >= 120) {
+          } else if (kbPerPage >= 34 && !(priority === 'sharp-text' && kbPerPage < 55)) {
+            // At >= 34 KB/page, Clean Sharpened Color JPEG reaches >= 126 DPI Q >= 0.60 with smooth
+            // anti-aliased text and natural photographic skin tones (outperforming binary 120 DPI MRC).
+            const jpegCand = await runSharpenedJpeg(false, 0.5);
+            if (jpegCand.hitTarget && jpegCand.dpi >= 126 && jpegCand.quality >= 0.6) {
               chosen = jpegCand;
             } else {
               const mrcBetter = await runMrcColor(
-                0.62,
-                jpegCand.hitTarget ? jpegCand.dpi + 12 : 96
+                kbPerPage >= 70 ? 0.68 : 0.6,
+                jpegCand.hitTarget ? Math.max(96, jpegCand.dpi + 10) : 96
               );
-              chosen = mrcBetter ?? jpegCand;
+              chosen = mrcBetter ? pickBetterCandidate(mrcBetter, jpegCand) : jpegCand;
             }
           } else {
-            const mrc = await runMrcColor(kbPerPage < 6 ? 0.38 : kbPerPage < 30 ? 0.52 : 0.62, 84);
+            const mrc = await runMrcColor(kbPerPage < 6 ? 0.4 : kbPerPage < 22 ? 0.52 : 0.62, 84);
             if (mrc) {
               chosen = mrc;
             } else {
-              const fullMrc = (await runMrcColor(kbPerPage < 6 ? 0.34 : 0.5, undefined, undefined, 83))!;
+              const fullMrc = (await runMrcColor(kbPerPage < 6 ? 0.36 : 0.54, undefined, undefined, 83))!;
               if (fullMrc.hitTarget && fullMrc.dpi >= 56) {
                 chosen = fullMrc;
               } else {
-                const jpegCand = await runSharpenedJpeg(false, 0.36);
+                const jpegCand = await runSharpenedJpeg(false, 0.38);
                 chosen = pickBetterCandidate(fullMrc, jpegCand);
               }
             }
@@ -3266,8 +3407,8 @@ export async function compressPdfToTargetSize(
         const compactBgQ = Math.max(0.18, Math.round((activeMeta.baseBgQuality - 0.14) * 100) / 100);
         const baseScale =
           activeMeta.overrideBgScale ??
-          Math.max(0.32, Math.min(0.8, 0.16 + Math.max(0.16, Math.min(0.92, activeMeta.baseBgQuality)) * 0.72));
-        const compactScale = Math.max(0.24, Math.round((baseScale - 0.1) * 100) / 100);
+          Math.max(0.42, Math.min(0.95, 0.28 + Math.max(0.16, Math.min(0.92, activeMeta.baseBgQuality)) * 0.74));
+        const compactScale = Math.max(0.32, Math.round((baseScale - 0.1) * 100) / 100);
         if (compactBgQ < activeMeta.baseBgQuality || compactScale < baseScale) {
           const ascentDeltas = chosen.dpi < 52 ? [4, 2, 1] : [3, 1];
           for (const delta of ascentDeltas) {
@@ -3341,10 +3482,14 @@ export async function compressPdfToTargetSize(
         const refinePages = await getPagesAtDpi(chosen.dpi);
         let loQ = meta.baseBgQuality;
         let hiQ = 0.9;
-        for (let iter = 0; iter < 4; iter++) {
-          if (hiQ - loQ < 0.025 || chosen.byteLength >= targetBytes * 0.985) break;
+        for (let iter = 0; iter < 3; iter++) {
+          if (hiQ - loQ < 0.025 || chosen.byteLength >= targetBytes * 0.975) break;
           const midQ = Math.round(((loQ + hiQ) / 2) * 100) / 100;
           if (midQ <= loQ) break;
+          const refineScale =
+            chosen.dpi >= 64 && midQ >= meta.baseBgQuality + 0.08
+              ? undefined
+              : meta.overrideBgScale;
           const built =
             chosen.codec === 'mrc-color'
               ? await buildPdfMrcColor(
@@ -3352,7 +3497,7 @@ export async function compressPdfToTargetSize(
                   midQ,
                   targetBytes,
                   mrcPreparedCache,
-                  meta.overrideBgScale
+                  refineScale
                 )
               : await buildPdfHybridSmart(
                   refinePages,
@@ -3363,7 +3508,7 @@ export async function compressPdfToTargetSize(
                   targetBytes,
                   meta.useMrcForGraphics ?? false,
                   mrcPreparedCache,
-                  meta.overrideBgScale
+                  refineScale
                 );
           const builtBytes = built.aborted
             ? (built.estimatedBytes ?? targetBytes + 1)

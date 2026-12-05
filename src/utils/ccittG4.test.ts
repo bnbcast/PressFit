@@ -884,3 +884,102 @@ test('binarizeDocumentAdaptive keeps solid dark covers black and inverse white t
   assert.equal(bits[46 * W + 48], 0, 'Inverse white text inside dark cover must stay white (0)');
 });
 
+test('classifyPageContent keeps flat colored headers and cards as color-graphics instead of photo-rich', () => {
+  const W = 160;
+  const H = 160;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+
+  // Fill >36% of frame with a flat solid teal/blue header & sidebar card (sharp vector/UI layout, not a photo)
+  for (let y = 0; y < 60; y++) {
+    for (let x = 0; x < W; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 29;
+      rgba[p + 1] = 78;
+      rgba[p + 2] = 216;
+    }
+  }
+  // Crisp black text lines on white body below
+  for (let y = 76; y < 140; y += 10) {
+    for (let x = 20; x < 140; x += 4) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 18;
+      rgba[p + 1] = 18;
+      rgba[p + 2] = 22;
+    }
+  }
+
+  const info = classifyPageContent(rgba, W, H);
+  assert.ok(info.colorRatio > 0.32, `Expected colorRatio > 0.32, got ${info.colorRatio}`);
+  assert.equal(
+    info.kind,
+    'color-graphics',
+    'Flat solid UI/table color banners should stay color-graphics for crisp lossless Indexed/MRC encoding'
+  );
+});
+
+test('prepareMrcColorLayers strips neutral gray anti-aliased text halos from bgRgba around masked ink', () => {
+  const W = 96;
+  const H = 96;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+
+  // Dark text vertical stem (x = 40..42, y = 20..40) with 1px gray anti-aliased fringe at x=39 & x=43
+  for (let y = 20; y <= 40; y++) {
+    for (let x = 40; x <= 42; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 16;
+      rgba[p + 1] = 16;
+      rgba[p + 2] = 18;
+    }
+    for (const fx of [39, 43]) {
+      const fp = (y * W + fx) * 4;
+      rgba[fp] = 188;
+      rgba[fp + 1] = 188;
+      rgba[fp + 2] = 190;
+    }
+  }
+
+  // Colored red stamp square so background remains meaningful
+  for (let y = 55; y <= 75; y++) {
+    for (let x = 55; x <= 75; x++) {
+      const p = (y * W + x) * 4;
+      rgba[p] = 215;
+      rgba[p + 1] = 35;
+      rgba[p + 2] = 45;
+    }
+  }
+
+  const layers = prepareMrcColorLayers(rgba, W, H);
+  assert.equal(layers.maskBits[30 * W + 41], 1, 'Text stroke must enter 1-bit MRC mask');
+  // Inpainted text center AND adjacent anti-aliased gray fringe in bgRgba must both be clean paper white
+  const centerBgP = (30 * W + 41) * 4;
+  const fringeBgP = (30 * W + 39) * 4;
+  assert.ok(layers.bgRgba[centerBgP] >= 245, `Expected clean inpainted text core, got ${layers.bgRgba[centerBgP]}`);
+  assert.ok(layers.bgRgba[fringeBgP] >= 245, `Expected halo-cleaned fringe pixel, got ${layers.bgRgba[fringeBgP]}`);
+  // Colored stamp must stay vivid in bgRgba
+  const stampP = (65 * W + 65) * 4;
+  assert.ok(layers.bgRgba[stampP] > 195 && layers.bgRgba[stampP + 1] < 50);
+});
+
+test('prepareMrcColorLayers preserves continuous thin 1px anti-aliased glyph strokes in maskBits', () => {
+  const W = 96;
+  const H = 96;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+
+  // Horizontal 1px thin crossbar at y=40, x=24..56 where alternating pixels are softer AA neutral ink (lum 164)
+  for (let x = 24; x <= 56; x++) {
+    const tone = x % 2 === 0 ? 110 : 164;
+    const p = (40 * W + x) * 4;
+    rgba[p] = tone;
+    rgba[p + 1] = tone;
+    rgba[p + 2] = tone;
+  }
+
+  const layers = prepareMrcColorLayers(rgba, W, H);
+  for (let x = 26; x <= 54; x++) {
+    assert.equal(
+      layers.maskBits[40 * W + x],
+      1,
+      `Expected unbroken thin stroke mask bit at x=${x}`
+    );
+  }
+});

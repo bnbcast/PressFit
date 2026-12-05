@@ -672,16 +672,17 @@ export function quantizeIndexedDocumentColor(
   const useBg = width >= 16 && height >= 16;
   const lum = useBg ? extractLuminance(rgba, width, height) : null;
   const bg = useBg && lum ? estimatePaperBackground(lum, width, height) : null;
+  const sharpLum = useBg && lum ? sharpenLuminance(lum, width, height, 0.36) : null;
 
   const isCleanPaper = (pixelIdx: number, r: number, g: number, b: number): boolean => {
     if (r >= 244 && g >= 244 && b >= 244) return true;
     if (!bg || !lum) return false;
     const l = lum[pixelIdx];
-    if (l < 180) return false;
+    if (l < 176) return false;
     const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
     const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
-    if (maxC - minC >= 14) return false;
-    return bg[pixelIdx] - l < 11;
+    if (maxC - minC >= 15) return false;
+    return bg[pixelIdx] - l < 13;
   };
 
   for (let i = 0; i < total; i += step) {
@@ -774,6 +775,7 @@ export function quantizeIndexedDocumentColor(
   // chromatic & anti-aliased palette centroids to minimize perceptual reconstruction RMSE.
   if (candidates.length > 4 && colorCount > 4) {
     const fixedAnchors = 2;
+    const kMeansCount = Math.min(candidates.length, 650);
     const accR = new Float64Array(colorCount);
     const accG = new Float64Array(colorCount);
     const accB = new Float64Array(colorCount);
@@ -785,7 +787,7 @@ export function quantizeIndexedDocumentColor(
       accB.fill(0);
       accW.fill(0);
 
-      for (let ci = 0; ci < candidates.length; ci++) {
+      for (let ci = 0; ci < kMeansCount; ci++) {
         const c = candidates[ci];
         let bestIdx = 0;
         let bestDist = Infinity;
@@ -840,13 +842,21 @@ export function quantizeIndexedDocumentColor(
     for (let x = 0; x < width; x++) {
       const pixelIdx = srcRow + x;
       const p = pixelIdx * 4;
-      const r = rgba[p];
-      const g = rgba[p + 1];
-      const b = rgba[p + 2];
+      let r = rgba[p];
+      let g = rgba[p + 1];
+      let b = rgba[p + 2];
       let idx: number;
       if (isCleanPaper(pixelIdx, r, g, b)) {
         idx = 0;
       } else {
+        if (sharpLum && lum) {
+          const dLum = sharpLum[pixelIdx] - lum[pixelIdx];
+          if (dLum >= 4 || dLum <= -4) {
+            r = r + dLum < 0 ? 0 : r + dLum > 255 ? 255 : r + dLum;
+            g = g + dLum < 0 ? 0 : g + dLum > 255 ? 255 : g + dLum;
+            b = b + dLum < 0 ? 0 : b + dLum > 255 ? 255 : b + dLum;
+          }
+        }
         const bin = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
         let mapped = lut[bin];
         if (mapped < 0) {
@@ -1220,6 +1230,7 @@ export function classifyPageContent(
 
   let sampled = 0;
   let saturated = 0;
+  let chromaChanging = 0;
   let smoothMidtones = 0;
 
   for (let y = 0; y < height; y += stride) {
@@ -1227,6 +1238,9 @@ export function classifyPageContent(
     const by = Math.min(bRows - 1, Math.floor(y / blockPx));
     const bRowOff = by * bCols;
     let prevLum = 255;
+    let prevR = 255;
+    let prevG = 255;
+    let prevB = 255;
     for (let x = 0; x < width; x += stride) {
       const p = (rowOff + x) * 4;
       const r = rgba[p];
@@ -1244,15 +1258,21 @@ export function classifyPageContent(
       if (chroma >= 28 && lum >= 24 && lum <= 248) {
         saturated++;
         blockSat[bIdx]++;
+        if (x > 0 && (r !== prevR || g !== prevG || b !== prevB)) {
+          chromaChanging++;
+        }
       }
 
-      if (x > 0 && lum >= 45 && lum <= 215) {
+      if (x > 0 && lum >= 45 && lum <= 210) {
         const grad = Math.abs(lum - prevLum);
-        if (grad >= 2 && grad <= 28) {
+        if (grad >= 3 && grad <= 28) {
           smoothMidtones++;
         }
       }
       prevLum = lum;
+      prevR = r;
+      prevG = g;
+      prevB = b;
     }
   }
 
@@ -1270,14 +1290,16 @@ export function classifyPageContent(
 
   const colorRatio = sampled > 0 ? saturated / sampled : 0;
   const midtoneRatio = sampled > 0 ? smoothMidtones / sampled : 0;
+  const chromaVariationRatio = saturated > 0 ? chromaChanging / saturated : 0;
 
   if (colorRatio < 0.004 && !hasLocalizedColor) {
     const kind: PageContentKind = midtoneRatio > 0.14 ? 'photo-rich' : 'monochrome-text';
     return { kind, colorRatio, midtoneRatio, maxBlockColorRatio, hasLocalizedColor };
   }
 
-  const kind: PageContentKind =
-    midtoneRatio > 0.1 || colorRatio > 0.3 ? 'photo-rich' : 'color-graphics';
+  const isContinuousColorPhoto =
+    midtoneRatio > 0.13 || (colorRatio > 0.3 && chromaVariationRatio >= 0.35);
+  const kind: PageContentKind = isContinuousColorPhoto ? 'photo-rich' : 'color-graphics';
   return { kind, colorRatio, midtoneRatio, maxBlockColorRatio, hasLocalizedColor };
 }
 
@@ -1439,7 +1461,9 @@ export function prepareMrcColorLayers(
     }
   }
 
-  // Pass 1: Extract crisp dark neutral ink strokes on light paper (outside photo & dark-banner zones)
+  // Pass 1: Extract crisp dark neutral ink strokes on light paper (outside photo & dark-banner zones).
+  // Guards lum <= 180 so light-gray cell fills (#E5E7EB, #CBD5E1) never speckle while thin
+  // anti-aliased 1px serif/monospace stems sharpened by sharpLum remain 100% solid and unbroken.
   for (let y = 0; y < height; y++) {
     const rowOff = y * width;
     const bRowOff = Math.min(bRows - 1, Math.floor(y / blockPx)) * bCols;
@@ -1452,8 +1476,8 @@ export function prepareMrcColorLayers(
 
       const idx = rowOff + x;
       const paper = bg[idx];
-      if (paper < 165) continue;
-      if (lum[idx] > 135) continue;
+      if (paper < 160) continue;
+      if (lum[idx] > 180) continue;
 
       const p = idx * 4;
       const r = rgba[p];
@@ -1461,17 +1485,17 @@ export function prepareMrcColorLayers(
       const b = rgba[p + 2];
       const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
       const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
-      if (maxC - minC > 22) continue; // Keep colored ink, dark navy/maroon headers & stamps in color layer
+      if (maxC - minC > 26) continue; // Keep colored ink, dark navy/maroon headers & stamps in color layer
 
       const drop = paper - sharpLum[idx];
-      const inkThreshold = Math.max(66, Math.round(paper * 0.4));
+      const inkThreshold = Math.max(60, Math.round(paper * 0.37));
       if (drop >= inkThreshold) {
         maskBits[idx] = 1;
       }
     }
   }
 
-  // Pass 2: Preserve thin neutral light-gray table lines outside photo zones
+  // Pass 2: Preserve thin neutral light-gray table lines outside photo zones + seal L-corners
   const lineMask = new Uint8Array(total);
   for (let y = 2; y < height - 2; y++) {
     const rowOff = y * width;
@@ -1486,7 +1510,7 @@ export function prepareMrcColorLayers(
       if (paper < 175) continue;
       const centerLum = lum[idx];
       const drop = paper - centerLum;
-      if (drop < 18) continue;
+      if (drop < 16) continue;
 
       const p = idx * 4;
       const maxC = Math.max(rgba[p], rgba[p + 1], rgba[p + 2]);
@@ -1498,10 +1522,10 @@ export function prepareMrcColorLayers(
       const up2 = lum[idx - width * 2];
       const down2 = lum[idx + width * 2];
       const isH =
-        leftDrop >= 14 &&
-        rightDrop >= 14 &&
-        up2 - centerLum >= 12 &&
-        down2 - centerLum >= 12 &&
+        leftDrop >= 13 &&
+        rightDrop >= 13 &&
+        up2 - centerLum >= 11 &&
+        down2 - centerLum >= 11 &&
         lum[idx - width] >= centerLum - 16 &&
         lum[idx + width] >= centerLum - 16;
 
@@ -1515,10 +1539,10 @@ export function prepareMrcColorLayers(
       const left2 = lum[idx - 2];
       const right2 = lum[idx + 2];
       const isV =
-        upDrop >= 14 &&
-        downDrop >= 14 &&
-        left2 - centerLum >= 12 &&
-        right2 - centerLum >= 12 &&
+        upDrop >= 13 &&
+        downDrop >= 13 &&
+        left2 - centerLum >= 11 &&
+        right2 - centerLum >= 11 &&
         lum[idx - 1] >= centerLum - 16 &&
         lum[idx + 1] >= centerLum - 16;
 
@@ -1529,6 +1553,31 @@ export function prepareMrcColorLayers(
   }
   for (let i = 0; i < total; i++) {
     if (lineMask[i] === 1) maskBits[i] = 1;
+  }
+  for (let y = 1; y < height - 1; y++) {
+    const rowOff = y * width;
+    const bRowOff = Math.min(bRows - 1, Math.floor(y / blockPx)) * bCols;
+    for (let x = 1; x < width - 1; x++) {
+      const idx = rowOff + x;
+      if (maskBits[idx] === 1) continue;
+      if (photoBlock[bRowOff + Math.min(bCols - 1, Math.floor(x / blockPx))]) continue;
+      if (bg[idx] - lum[idx] < 16) continue;
+      const p = idx * 4;
+      if (Math.max(rgba[p], rgba[p + 1], rgba[p + 2]) - Math.min(rgba[p], rgba[p + 1], rgba[p + 2]) > 24) {
+        continue;
+      }
+      const leftOn = maskBits[idx - 1] === 1;
+      const rightOn = maskBits[idx + 1] === 1;
+      const upOn = maskBits[idx - width] === 1;
+      const downOn = maskBits[idx + width] === 1;
+      if (leftOn !== rightOn && upOn !== downOn) {
+        const outerH = leftOn ? idx + 1 : idx - 1;
+        const outerV = upOn ? idx + width : idx - width;
+        if (bg[outerH] - lum[outerH] < 12 && bg[outerV] - lum[outerV] < 12) {
+          maskBits[idx] = 1;
+        }
+      }
+    }
   }
 
   // Pass 3: Isolated 1px despeckle
@@ -1552,8 +1601,11 @@ export function prepareMrcColorLayers(
     }
   }
 
-  // Pass 4: Fast cardinal inpainting of masked ink pixels in bgRgba (prevents JPEG ringing halos!)
+  // Pass 4: Clean-background-priority cardinal inpainting of masked ink pixels in bgRgba
+  // Skips anti-aliased gray glyph fringes when clean background/cell fill exists within 6 px,
+  // preventing dark smudge halos under crisp 1-bit text when bgRgba is JPEG-encoded.
   let maskInkCount = 0;
+  const dirs = [-1, 1, -width, width];
   for (let y = 0; y < height; y++) {
     const rowOff = y * width;
     for (let x = 0; x < width; x++) {
@@ -1561,58 +1613,52 @@ export function prepareMrcColorLayers(
       if (maskBits[idx] !== 1) continue;
       maskInkCount++;
 
-      let sr = 0;
-      let sg = 0;
-      let sb = 0;
-      let hits = 0;
+      let cleanR = 0;
+      let cleanG = 0;
+      let cleanB = 0;
+      let cleanHits = 0;
+      let fallbackR = 0;
+      let fallbackG = 0;
+      let fallbackB = 0;
+      let fallbackHits = 0;
 
-      // Search left, right, up, down up to 6 px for clean unmasked background color
-      for (let d = 1; d <= 6; d++) {
-        if (x - d >= 0 && maskBits[idx - d] === 0) {
-          const p = (idx - d) * 4;
-          sr += rgba[p];
-          sg += rgba[p + 1];
-          sb += rgba[p + 2];
-          hits++;
-          break;
-        }
-      }
-      for (let d = 1; d <= 6; d++) {
-        if (x + d < width && maskBits[idx + d] === 0) {
-          const p = (idx + d) * 4;
-          sr += rgba[p];
-          sg += rgba[p + 1];
-          sb += rgba[p + 2];
-          hits++;
-          break;
-        }
-      }
-      for (let d = 1; d <= 6; d++) {
-        if (y - d >= 0 && maskBits[idx - d * width] === 0) {
-          const p = (idx - d * width) * 4;
-          sr += rgba[p];
-          sg += rgba[p + 1];
-          sb += rgba[p + 2];
-          hits++;
-          break;
-        }
-      }
-      for (let d = 1; d <= 6; d++) {
-        if (y + d < height && maskBits[idx + d * width] === 0) {
-          const p = (idx + d * width) * 4;
-          sr += rgba[p];
-          sg += rgba[p + 1];
-          sb += rgba[p + 2];
-          hits++;
-          break;
+      for (let dirIdx = 0; dirIdx < 4; dirIdx++) {
+        const stepOffset = dirs[dirIdx];
+        let foundFallback = false;
+        for (let d = 1; d <= 6; d++) {
+          const nx = dirIdx === 0 ? x - d : dirIdx === 1 ? x + d : x;
+          const ny = dirIdx === 2 ? y - d : dirIdx === 3 ? y + d : y;
+          if (nx < 0 || nx >= width || ny < 0 || ny >= height) break;
+          const nIdx = idx + d * stepOffset;
+          if (maskBits[nIdx] !== 0) continue;
+
+          const p = nIdx * 4;
+          if (!foundFallback) {
+            fallbackR += rgba[p];
+            fallbackG += rgba[p + 1];
+            fallbackB += rgba[p + 2];
+            fallbackHits++;
+            foundFallback = true;
+          }
+          if (bg[nIdx] - lum[nIdx] <= 42) {
+            cleanR += rgba[p];
+            cleanG += rgba[p + 1];
+            cleanB += rgba[p + 2];
+            cleanHits++;
+            break;
+          }
         }
       }
 
       const dst = idx * 4;
-      if (hits > 0) {
-        bgRgba[dst] = Math.round(sr / hits);
-        bgRgba[dst + 1] = Math.round(sg / hits);
-        bgRgba[dst + 2] = Math.round(sb / hits);
+      if (cleanHits > 0) {
+        bgRgba[dst] = Math.round(cleanR / cleanHits);
+        bgRgba[dst + 1] = Math.round(cleanG / cleanHits);
+        bgRgba[dst + 2] = Math.round(cleanB / cleanHits);
+      } else if (fallbackHits > 0) {
+        bgRgba[dst] = Math.round(fallbackR / fallbackHits);
+        bgRgba[dst + 1] = Math.round(fallbackG / fallbackHits);
+        bgRgba[dst + 2] = Math.round(fallbackB / fallbackHits);
       } else {
         const paper = bg[idx];
         bgRgba[dst] = paper;
@@ -1622,8 +1668,71 @@ export function prepareMrcColorLayers(
     }
   }
 
-  cleanScanPaperForJpeg(bgRgba, width, height, 'gentle');
-  smoothChromaForColorJpeg(bgRgba, width, height);
+  // Pass 5: Neutral pale-fringe cleanup & single-pass paper lift reusing existing lum/bg buffers
+  // Strips fuzzy pale blur halos right next to 1-bit masked strokes while preserving darker stroke transitions,
+  // and lifts subtle off-white paper grain cleanly to pure white without recomputing luminance/background fields.
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * width;
+    const bRowOff = Math.min(bRows - 1, Math.floor(y / blockPx)) * bCols;
+    const fRowOff = Math.min(fRows - 1, Math.floor(y / finePx)) * fCols;
+    const interiorY = y > 0 && y < height - 1;
+    for (let x = 0; x < width; x++) {
+      const idx = rowOff + x;
+      if (maskBits[idx] === 1) continue;
+
+      const paper = bg[idx];
+      const l = lum[idx];
+      const p = idx * 4;
+      const r = bgRgba[p];
+      const g = bgRgba[p + 1];
+      const b = bgRgba[p + 2];
+      const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
+      const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
+      const chroma = maxC - minC;
+
+      if (
+        interiorY &&
+        x > 0 &&
+        x < width - 1 &&
+        paper >= 175 &&
+        l >= 178 &&
+        paper - l <= 78 &&
+        chroma <= 18 &&
+        (maskBits[idx - 1] === 1 ||
+          maskBits[idx + 1] === 1 ||
+          maskBits[idx - width] === 1 ||
+          maskBits[idx + width] === 1) &&
+        !photoBlock[bRowOff + Math.min(bCols - 1, Math.floor(x / blockPx))] &&
+        !darkBannerBlock[fRowOff + Math.min(fCols - 1, Math.floor(x / finePx))]
+      ) {
+        const cleanTone = Math.max(paper, 248);
+        bgRgba[p] = cleanTone;
+        bgRgba[p + 1] = cleanTone;
+        bgRgba[p + 2] = cleanTone;
+        continue;
+      }
+
+      if (l >= 172 && paper - l <= 26) {
+        const chromaLimit = l >= 218 ? 19 : 16;
+        if (chroma <= chromaLimit) {
+          const chromaFlat = chromaLimit * 0.6;
+          const wLum = paper - l <= 11 ? 1 : (26 - (paper - l)) / 15;
+          const wChroma =
+            chroma <= chromaFlat ? 1 : (chromaLimit - chroma) / (chromaLimit - chromaFlat);
+          const alpha = wLum * wChroma;
+          if (alpha >= 0.99) {
+            bgRgba[p] = 255;
+            bgRgba[p + 1] = 255;
+            bgRgba[p + 2] = 255;
+          } else if (alpha > 0) {
+            bgRgba[p] = Math.round(r + (255 - r) * alpha);
+            bgRgba[p + 1] = Math.round(g + (255 - g) * alpha);
+            bgRgba[p + 2] = Math.round(b + (255 - b) * alpha);
+          }
+        }
+      }
+    }
+  }
 
   return { maskBits, maskInkCount, bgRgba };
 }

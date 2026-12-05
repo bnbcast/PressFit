@@ -7,6 +7,7 @@ import {
   enhanceScanPixels,
   estimateStartingDpiIndex,
   getCompressionProfile,
+  getInspectPreviewConfig,
   solveHighestFittingDpi,
   solveTargetCompression,
 } from './compressionSolver';
