@@ -80,7 +80,7 @@ export function ControlRail({
   return (
     <aside
       aria-label="Compression controls"
-      className="mac-card flex flex-col gap-5 p-4 sm:gap-6 sm:p-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:self-start"
+      className="mac-card order-2 flex flex-col gap-5 p-4 sm:gap-6 sm:p-5 lg:order-1 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:self-start"
     >
       <div className="flex items-center justify-between border-b border-black/[0.07] pb-3.5 sm:pb-4">
         <div className="flex items-center gap-2">
@@ -114,7 +114,7 @@ export function ControlRail({
         <div
           role="group"
           aria-label="Quick target sizes"
-          className="mac-segmented grid grid-cols-5 gap-1 rounded-xl p-1"
+          className="mac-segmented grid grid-cols-3 gap-1 rounded-xl p-1 sm:grid-cols-5"
         >
           {QUICK_SIZE_TARGETS.map((preset) => {
             const selected =
@@ -211,7 +211,7 @@ export function ControlRail({
         <div
           role="group"
           aria-label="Scan color profile"
-          className="mac-segmented grid grid-cols-4 gap-1 rounded-xl p-1"
+          className="mac-segmented grid grid-cols-2 gap-1 rounded-xl p-1 sm:grid-cols-4"
         >
           {COLOR_MODES.map((mode) => {
             const active = settings.colorMode === mode.id;

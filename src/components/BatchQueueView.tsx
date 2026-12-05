@@ -632,7 +632,7 @@ export function BatchQueueView({
         {/* Left Folders Rail */}
         <aside
           aria-label="Folders organizer"
-          className="flex flex-col gap-3 rounded-xl border border-[#E4E7EC] bg-white p-3.5 lg:self-start"
+          className="mac-card flex flex-col gap-3 p-3.5 lg:self-start"
         >
           <div className="flex items-center justify-between border-b border-[#ECEEF2] pb-2.5">
             <h2 className="font-display text-xs font-bold tracking-wide text-[#111827] uppercase">

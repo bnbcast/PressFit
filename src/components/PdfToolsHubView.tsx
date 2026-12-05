@@ -43,11 +43,11 @@ export function PdfToolsHubView({
   const bulkSessionInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-6">
       {/* Left Tool Rail */}
       <aside
         aria-label="PDF tools directory"
-        className="flex flex-col gap-5 rounded-xl border border-[#E4E7EC] bg-white p-4 lg:sticky lg:top-[76px] lg:self-start"
+        className="mac-card flex flex-col gap-4 p-3.5 sm:gap-5 sm:p-4 lg:sticky lg:top-[76px] lg:self-start"
       >
         <div className="border-b border-[#ECEEF2] pb-3">
           <h2 className="font-display text-sm font-bold text-[#111827]">PDF Toolkit</h2>
@@ -120,7 +120,39 @@ export function PdfToolsHubView({
           </div>
         </div>
 
-        <nav aria-label="PDF tool selector" className="space-y-4">
+        {/* Compact horizontal tool switcher on mobile/tablet (< lg) */}
+        <nav
+          aria-label="PDF tool selector mobile"
+          className="mac-segmented flex items-center gap-1 overflow-x-auto rounded-xl p-1 lg:hidden"
+        >
+          {PDF_TOOL_CATALOG.map((tool) => {
+            const Icon = tool.icon;
+            const isActive = activeTool === tool.id;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                onClick={() => onSelectTool(tool.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
+                  isActive
+                    ? 'mac-segmented-pill-active font-semibold'
+                    : 'text-[#4B5563] hover:text-[#111827]'
+                }`}
+              >
+                <Icon
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isActive ? 'text-[#1D4ED8]' : 'text-[#6B7280]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{tool.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <nav aria-label="PDF tool selector" className="hidden space-y-4 lg:block">
           <div className="space-y-1">
             <div className="px-2 text-[11px] font-semibold text-[#6B7280]">
               Structure &amp; Pages

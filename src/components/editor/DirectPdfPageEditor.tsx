@@ -3354,14 +3354,14 @@ export function DirectPdfPageEditor({
         className={
           isFullscreen
             ? 'sticky top-0 z-30 space-y-2'
-            : 'sticky top-[64px] z-30 space-y-2'
+            : 'md:sticky md:top-[64px] z-30 space-y-2'
         }
       >
         <div
           className={
             isFullscreen
-              ? 'rounded-xl border border-[#E4E7EC] bg-white px-3 py-2 shadow-xs'
-              : 'rounded-xl border border-[#E4E7EC] bg-white px-3 py-2'
+              ? 'mac-card px-3 py-2 shadow-xs'
+              : 'mac-card px-3 py-2'
           }
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4302,10 +4302,10 @@ export function DirectPdfPageEditor({
             : ''
         }`}
       >
-        {/* Page Thumbnail Rail (shown when multi-page for clean single-page focus) */}
+        {/* Page Thumbnail Rail (compact horizontal strip on mobile, vertical rail on desktop) */}
         {loadedPdf.pageCount > 1 && (
           <aside
-            className={`rounded-xl border border-[#E4E7EC] bg-white p-2.5 lg:sticky lg:overflow-y-auto lg:self-start ${
+            className={`mac-card p-2.5 lg:sticky lg:overflow-y-auto lg:self-start ${
               isFullscreen
                 ? 'lg:top-[64px] lg:max-h-[calc(100vh-96px)]'
                 : 'lg:top-[126px] lg:max-h-[calc(100vh-192px)]'
@@ -4322,7 +4322,7 @@ export function DirectPdfPageEditor({
                 {loadedPdf.pageCount}p
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-2 lg:grid-cols-1">
+            <div className="flex gap-2 overflow-x-auto pb-1 lg:grid lg:grid-cols-1 lg:overflow-visible lg:pb-0">
               {loadedPdf.pages.map((p) => {
                 const active = p.pageIndex === activePageIndex;
                 const edits = editCountByPage.get(p.pageIndex) ?? 0;
@@ -4341,10 +4341,10 @@ export function DirectPdfPageEditor({
                         });
                       });
                     }}
-                    className={`rounded-lg border p-1.5 text-left transition-colors ${
+                    className={`w-20 shrink-0 rounded-xl border p-1.5 text-left transition-all duration-150 active:scale-[0.98] lg:w-auto ${
                       active
                         ? 'border-[#1D4ED8] bg-[#EFF6FF]'
-                        : 'border-[#E4E7EC] bg-white hover:bg-[#F7F8FA]'
+                        : 'border-black/[0.08] bg-white hover:bg-[#F5F5F7]'
                     }`}
                   >
                     <img

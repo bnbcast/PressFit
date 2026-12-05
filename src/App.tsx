@@ -1196,7 +1196,7 @@ export default function App() {
             onCompressAll={handleCompressAll}
           />
 
-          <div className="min-w-0 space-y-4">
+          <div className="order-1 min-w-0 space-y-4 lg:order-2">
             {/* Compact file selector strip + Single/Bulk Add + Cross-Tool shortcuts when files are loaded */}
             {queue.length > 0 && (
               <div className="mac-card flex flex-wrap items-center justify-between gap-2 p-2">

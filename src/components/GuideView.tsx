@@ -5,7 +5,7 @@ interface GuideViewProps {
 export function GuideView({ onReturnToWorkspace }: GuideViewProps) {
   return (
     <section aria-label="How exact target-size PDF compression works" className="space-y-6">
-      <div className="rounded-xl border border-[#E4E7EC] bg-white p-6 sm:p-8">
+      <div className="mac-card p-5 sm:p-8">
         <div className="max-w-3xl space-y-6">
           <div className="space-y-2">
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#111827] text-balance">
