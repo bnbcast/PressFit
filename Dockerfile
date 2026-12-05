@@ -6,7 +6,7 @@ COPY package.json bun.lock ./
 RUN bun install --no-save
 
 COPY . .
-RUN bun run check
+RUN bun run check:bun
 
 # Stage 2: Serve hardened static bundle via Nginx
 FROM nginx:1.27-alpine AS runner

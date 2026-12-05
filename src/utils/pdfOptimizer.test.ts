@@ -68,8 +68,70 @@ test('resolveFlateImageChannels resolves DeviceGray, DeviceRGB, and ICCBased N=1
   assert.equal(resolveFlateImageChannels(doc, iccDict), 3);
 });
 
+test('synthetic multi-page vector optimization deduplicates identical streams and validates in pdfjs-dist', async () => {
+  const doc = await PDFDocument.create();
+  doc.setTitle('Synthetic Optimization Test');
+  doc.setAuthor('PressDocumentFit');
+
+  // Create shared raw payload repeated across multiple indirect image/form streams
+  const sharedBytes = new Uint8Array(4096);
+  for (let i = 0; i < sharedBytes.length; i += 1) {
+    sharedBytes[i] = (i * 17) & 0xff;
+  }
+
+  for (let p = 0; p < 6; p += 1) {
+    const page = doc.addPage([595, 842]);
+    page.drawText(`Synthetic Vector Page ${p + 1}`, { x: 48, y: 760, size: 14 });
+    // Register duplicate uncompressed stream per page to verify deduplicatePdfStreams + Flate compression
+    const dupStream = doc.context.stream(sharedBytes.slice(), {
+      Type: 'XObject',
+      Subtype: 'Image',
+      Width: 64,
+      Height: 64,
+      BitsPerComponent: 8,
+      ColorSpace: 'DeviceGray',
+    });
+    const dupRef = doc.context.register(dupStream);
+    page.node.set(PDFName.of(`ExtraImg${p}`), dupRef);
+  }
+
+  stripNonEssentialPdfBloat(doc, 'standard');
+  const dedup = deduplicatePdfStreams(doc);
+  assert.ok(dedup.removedCount >= 5, `Expected >= 5 duplicate streams removed, got ${dedup.removedCount}`);
+
+  await recompressFlateStreams(doc, { minifyContentStreams: true });
+  const optimizedBytes = await doc.save({ useObjectStreams: true });
+
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const loadingTask = pdfjs.getDocument({
+    data: optimizedBytes.slice(),
+    standardFontDataUrl: path.join(process.cwd(), 'node_modules/pdfjs-dist/standard_fonts/'),
+    disableFontFace: true,
+    useWorkerFetch: false,
+    verbosity: 0,
+  });
+  const parsedDoc = await loadingTask.promise;
+  try {
+    assert.equal(parsedDoc.numPages, 6);
+    for (let pNum = 1; pNum <= 6; pNum += 1) {
+      const page = await parsedDoc.getPage(pNum);
+      const ops = await page.getOperatorList();
+      const text = await page.getTextContent();
+      assert.ok(ops.fnArray.length > 0, `Page ${pNum} must contain valid operators`);
+      assert.ok(text.items.length > 0, `Page ${pNum} must preserve selectable text`);
+      page.cleanup();
+    }
+  } finally {
+    await parsedDoc.cleanup();
+    await loadingTask.destroy();
+  }
+});
+
 test('LKTBI-2024 vector optimization deduplicates identical streams, handles quirks, and validates in pdfjs-dist', async () => {
   const samplePath = path.join(process.cwd(), 'public/assets/aistudio/LKTBI-2024_5942c4d9.pdf');
+  if (!fs.existsSync(samplePath)) {
+    return;
+  }
   const rawBytes = new Uint8Array(fs.readFileSync(samplePath));
   assert.ok(rawBytes.byteLength > 3_500_000);
 

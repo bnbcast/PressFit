@@ -11,7 +11,9 @@
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/utils/formatters.test.ts src/utils/compressionSolver.test.ts src/utils/ccittG4.test.ts src/utils/symbolFontCodec.test.ts src/utils/pdfOptimizer.test.ts src/utils/compressionProgress.test.ts src/utils/pdfToolsCore.test.ts src/utils/pdfEditorCore.test.ts src/utils/editorGitHistory.test.ts src/utils/listContinuation.test.ts",
-    "check": "npm run typecheck && npm run test && npm run build"
+    "test:bun": "bun test src/utils/formatters.test.ts src/utils/compressionSolver.test.ts src/utils/ccittG4.test.ts src/utils/symbolFontCodec.test.ts src/utils/pdfOptimizer.test.ts src/utils/compressionProgress.test.ts src/utils/pdfToolsCore.test.ts src/utils/pdfEditorCore.test.ts src/utils/editorGitHistory.test.ts src/utils/listContinuation.test.ts",
+    "check": "npm run typecheck && npm run test && npm run build",
+    "check:bun": "bun run typecheck && bun run test:bun && bun --bun run build"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

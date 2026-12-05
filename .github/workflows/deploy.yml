@@ -24,6 +24,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -33,7 +38,7 @@ jobs:
         run: bun install --no-save
 
       - name: Run full verification gate
-        run: bun run check
+        run: bun run check:bun
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
