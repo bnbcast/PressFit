@@ -1,10 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Player, type PlayerRef } from '@remotion/player';
 import {
-  Check,
   FileCheck2,
   Film,
-  Share2,
 } from 'lucide-react';
 import { PressDocumentFitLaunch30s } from '../remotion/compositions/PressDocumentFitLaunch30s';
 import { PressDocumentFitWalkthrough90s } from '../remotion/compositions/PressDocumentFitWalkthrough90s';
@@ -82,7 +80,6 @@ export function RemotionShowcaseSection({
   const [compareSourceMode, setCompareSourceMode] = useState<'benchmark' | 'workspace'>(
     'benchmark'
   );
-  const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [currentFrame, setCurrentFrame] = useState(0);
 
   const selectedFilm = useMemo(
@@ -152,22 +149,6 @@ export function RemotionShowcaseSection({
     },
     [selectedFilm.fps]
   );
-
-  const handleCopyShareLink = useCallback(async () => {
-    const base =
-      typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
-        ? import.meta.env.BASE_URL
-        : '/';
-    const rel = selectedFilm.publicVideoUrl.replace(/^\//, '');
-    const url = new URL(`${base}${rel}`, document.baseURI).href;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedShareLink(true);
-      window.setTimeout(() => setCopiedShareLink(false), 2000);
-    } catch {
-      setCopiedShareLink(false);
-    }
-  }, [selectedFilm.publicVideoUrl]);
 
   const activeChapter = useMemo(
     () => (selectedFilmId === 'walkthrough-90s' ? getActiveChapterForFrame(currentFrame) : null),
@@ -279,26 +260,6 @@ export function RemotionShowcaseSection({
                 </span>
               </button>
             </div>
-
-            {/* Copy Shareable MP4 URL */}
-            <button
-              type="button"
-              data-testid="video-share-link"
-              onClick={() => void handleCopyShareLink()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-medium text-[#111827] transition-colors hover:bg-[#F3F4F6] whitespace-nowrap shrink-0"
-            >
-              {copiedShareLink ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-[#16A34A]" aria-hidden="true" />
-                  <span>Link Copied</span>
-                </>
-              ) : (
-                <>
-                  <Share2 className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
-                  <span>Share MP4 URL</span>
-                </>
-              )}
-            </button>
           </div>
         </div>
 
