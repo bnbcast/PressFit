@@ -286,9 +286,9 @@ export function WatermarkNumbersTool({
                             type="button"
                             aria-pressed={options.watermarkAngle === a.val}
                             onClick={() => updateOpt('watermarkAngle', a.val)}
-                            className={`min-h-[32px] rounded-md text-xs font-medium ${
+                            className={`min-h-[32px] rounded-lg text-xs font-medium transition-all duration-150 ${
                               options.watermarkAngle === a.val
-                                ? 'bg-white text-[#111827] shadow-xs'
+                                ? 'mac-segmented-pill-active font-semibold'
                                 : 'text-[#4B5563]'
                             }`}
                           >
@@ -300,7 +300,7 @@ export function WatermarkNumbersTool({
 
                     <div className="space-y-1">
                       <span className="block text-xs font-medium text-[#374151]">Ink color</span>
-                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F1F3F6] p-1">
+                      <div className="mac-segmented grid grid-cols-3 gap-1 rounded-xl p-1">
                         {(
                           [
                             { id: 'slate', label: 'Slate' },
@@ -313,9 +313,9 @@ export function WatermarkNumbersTool({
                             type="button"
                             aria-pressed={options.watermarkColor === c.id}
                             onClick={() => updateOpt('watermarkColor', c.id)}
-                            className={`min-h-[32px] rounded-md text-xs font-medium ${
+                            className={`min-h-[32px] rounded-lg text-xs font-medium transition-all duration-150 ${
                               options.watermarkColor === c.id
-                                ? 'bg-white text-[#111827] shadow-xs'
+                                ? 'mac-segmented-pill-active font-semibold'
                                 : 'text-[#4B5563]'
                             }`}
                           >
@@ -347,7 +347,7 @@ export function WatermarkNumbersTool({
                 <div className="space-y-3 pt-1">
                   <div className="space-y-1">
                     <span className="block text-xs font-medium text-[#374151]">Position</span>
-                    <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F1F3F6] p-1 sm:grid-cols-4">
+                    <div className="mac-segmented grid grid-cols-2 gap-1 rounded-xl p-1 sm:grid-cols-4">
                       {(
                         [
                           { id: 'bottom-left', label: 'Bottom L' },
@@ -361,9 +361,9 @@ export function WatermarkNumbersTool({
                           type="button"
                           aria-pressed={options.pageNumberPosition === pos.id}
                           onClick={() => updateOpt('pageNumberPosition', pos.id)}
-                          className={`min-h-[32px] rounded-md px-1.5 text-xs font-medium whitespace-nowrap ${
+                          className={`min-h-[32px] rounded-lg px-1.5 text-xs font-medium transition-all duration-150 whitespace-nowrap ${
                             options.pageNumberPosition === pos.id
-                              ? 'bg-white text-[#111827] shadow-xs'
+                              ? 'mac-segmented-pill-active font-semibold'
                               : 'text-[#4B5563]'
                           }`}
                         >
@@ -389,9 +389,9 @@ export function WatermarkNumbersTool({
                             type="button"
                             aria-pressed={options.pageNumberFormat === fmt.id}
                             onClick={() => updateOpt('pageNumberFormat', fmt.id)}
-                            className={`min-h-[32px] rounded-md px-1 text-[11px] font-medium whitespace-nowrap ${
+                            className={`min-h-[32px] rounded-lg px-1 text-[11px] font-medium transition-all duration-150 whitespace-nowrap ${
                               options.pageNumberFormat === fmt.id
-                                ? 'bg-white text-[#111827] shadow-xs'
+                                ? 'mac-segmented-pill-active font-semibold'
                                 : 'text-[#4B5563]'
                             }`}
                           >
@@ -446,7 +446,7 @@ export function WatermarkNumbersTool({
 
             <div className="flex flex-1 items-center justify-center">
               <div
-                className="relative w-full max-w-[340px] overflow-hidden rounded-lg border border-[#D0D5DD] bg-white shadow-xs"
+                className="relative w-full max-w-[260px] overflow-hidden rounded-lg border border-[#D0D5DD] bg-white shadow-xs sm:max-w-[340px]"
                 style={{ aspectRatio: `${source.firstPageAspect}` }}
               >
                 {source.firstPageUrl && (

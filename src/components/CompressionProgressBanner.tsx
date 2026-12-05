@@ -166,7 +166,7 @@ export function CompressionProgressBanner({
       <div
         data-testid="output-not-ready-banner"
         role="status"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D0D5DD] bg-white px-5 py-3.5"
+        className="flex flex-col gap-3 rounded-2xl border border-[#D0D5DD] bg-white px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5"
       >
         <div className="flex min-w-0 items-start gap-2.5">
           <Info
@@ -189,7 +189,7 @@ export function CompressionProgressBanner({
           type="button"
           disabled={!canCompress}
           onClick={onCompressActive}
-          className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+          className="inline-flex min-h-[38px] w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap sm:min-h-[36px] sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
         >
           <span>Compress to {targetLabel}</span>
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -203,7 +203,7 @@ export function CompressionProgressBanner({
       <div
         data-testid="stale-settings-banner"
         role="status"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-5 py-3"
+        className="flex flex-col gap-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5"
       >
         <div className="flex min-w-0 items-start gap-2.5 text-xs leading-relaxed text-[#92400E]">
           <RefreshCw
@@ -226,7 +226,7 @@ export function CompressionProgressBanner({
           type="button"
           disabled={!canCompress}
           onClick={onCompressActive}
-          className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-[#111827] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+          className="inline-flex min-h-[38px] w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#111827] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap sm:min-h-[34px] sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Re-compress to {targetLabel}</span>

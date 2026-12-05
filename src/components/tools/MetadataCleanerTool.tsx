@@ -189,36 +189,36 @@ export function MetadataCleanerTool({
         <div className="space-y-4">
           {/* Privacy Audit Banner */}
           <div
-            className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-xs ${
+            className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-3 text-xs sm:px-4 sm:py-3.5 ${
               source.populatedCount > 0
                 ? 'border-[#FDE68A] bg-[#FFFBEB]'
                 : 'border-[#BBF7D0] bg-[#F0FDF4]'
             }`}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               {source.populatedCount > 0 ? (
                 <ShieldAlert className="h-4 w-4 shrink-0 text-[#D97706]" aria-hidden="true" />
               ) : (
                 <ShieldCheck className="h-4 w-4 shrink-0 text-[#16A34A]" aria-hidden="true" />
               )}
-              <div>
-                <span className="font-semibold text-[#111827]">{source.name}</span>
-                <span className="ml-2 font-mono text-[#4B5563] tabular-nums">
+              <div className="min-w-0">
+                <div className="truncate font-semibold text-[#111827]">{source.name}</div>
+                <div className="font-mono text-[11px] text-[#4B5563] tabular-nums">
                   {source.populatedCount > 0
                     ? `${source.populatedCount} embedded metadata ${
                         source.populatedCount === 1 ? 'field' : 'fields'
                       } detected`
                     : 'No identifying metadata fields detected'}
-                </span>
+                </div>
               </div>
             </div>
-            <span className="font-mono text-[#4B5563] tabular-nums">
+            <span className="shrink-0 font-mono text-[#4B5563] tabular-nums">
               {source.pageCount}p · {formatBytes(source.bytes.byteLength)}
             </span>
           </div>
 
           {/* Editable Metadata Form */}
-          <div className="space-y-4 rounded-xl border border-[#E4E7EC] bg-white p-5">
+          <div className="mac-card space-y-4 p-4 sm:p-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {EDITABLE_FIELDS.map((item) => (
                 <div key={item.key}>

@@ -201,9 +201,11 @@ export function SplitPdfTool({
       ) : (
         <div className="space-y-4">
           {/* Loaded file summary */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F9FAFB] px-4 py-3 text-xs">
-            <span className="font-semibold text-[#111827]">{source.name}</span>
-            <span className="font-mono text-[#4B5563] tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F9FAFB] px-3.5 py-2.5 text-xs sm:px-4 sm:py-3">
+            <span className="min-w-0 truncate font-semibold text-[#111827]" title={source.name}>
+              {source.name}
+            </span>
+            <span className="shrink-0 font-mono text-[#4B5563] tabular-nums">
               {source.pageCount} {source.pageCount === 1 ? 'page' : 'pages'} ·{' '}
               {formatBytes(source.bytes.byteLength)}
             </span>
@@ -214,13 +216,13 @@ export function SplitPdfTool({
             <div
               role="group"
               aria-label="Split mode"
-              className="mac-segmented grid grid-cols-1 gap-1 rounded-xl p-1 sm:grid-cols-3"
+              className="mac-segmented grid grid-cols-3 gap-0.5 rounded-xl p-1 sm:gap-1"
             >
               {(
                 [
-                  { id: 'ranges', label: 'Custom Ranges' },
-                  { id: 'every-n', label: 'Every N Pages' },
-                  { id: 'single-pages', label: 'All Single Pages' },
+                  { id: 'ranges', label: 'Custom Ranges', short: 'Ranges' },
+                  { id: 'every-n', label: 'Every N Pages', short: 'Every N' },
+                  { id: 'single-pages', label: 'All Single Pages', short: 'Single' },
                 ] as const
               ).map((opt) => (
                 <button
@@ -231,13 +233,14 @@ export function SplitPdfTool({
                     setMode(opt.id);
                     setOutputs([]);
                   }}
-                  className={`min-h-[36px] rounded-lg px-2 text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                  className={`min-h-[34px] rounded-lg px-1.5 text-[11px] font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap sm:min-h-[36px] sm:px-2 sm:text-xs focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
                     mode === opt.id
                       ? 'mac-segmented-pill-active font-semibold'
                       : 'text-[#4B5563] hover:text-[#111827]'
                   }`}
                 >
-                  {opt.label}
+                  <span className="sm:hidden">{opt.short}</span>
+                  <span className="hidden sm:inline">{opt.label}</span>
                 </button>
               ))}
             </div>
@@ -371,7 +374,7 @@ export function SplitPdfTool({
               <button
                 type="button"
                 onClick={handleDownloadZip}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#111827] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1F2937] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#111827] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1F2937] whitespace-nowrap sm:w-auto focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
               >
                 <Package className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Download All (.zip)</span>
@@ -379,11 +382,11 @@ export function SplitPdfTool({
             )}
           </div>
 
-          <div className="divide-y divide-[#DCFCE7] rounded-lg border border-[#BBF7D0] bg-white">
+          <div className="divide-y divide-[#DCFCE7] rounded-xl border border-[#BBF7D0] bg-white">
             {outputs.map((chunk) => (
               <div
                 key={chunk.name}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                className="flex flex-col gap-2.5 px-3.5 py-3 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-4"
               >
                 <div className="min-w-0">
                   <div className="truncate font-medium text-[#111827]">{chunk.name}</div>
@@ -398,7 +401,7 @@ export function SplitPdfTool({
                     onClick={() =>
                       triggerFileDownload(chunk.bytes, chunk.name, 'application/pdf')
                     }
-                    className="inline-flex h-8 items-center gap-1 rounded-md border border-[#D0D5DD] bg-white px-2.5 text-xs font-medium text-[#111827] hover:bg-[#F3F4F6] whitespace-nowrap"
+                    className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-[#D0D5DD] bg-white px-2.5 text-xs font-medium text-[#111827] hover:bg-[#F3F4F6] whitespace-nowrap sm:flex-initial"
                   >
                     <Download className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Save</span>
@@ -407,7 +410,7 @@ export function SplitPdfTool({
                     type="button"
                     disabled={sendingName === chunk.name}
                     onClick={() => void handleSendChunk(chunk)}
-                    className="inline-flex h-8 items-center gap-1 rounded-md bg-[#1D4ED8] px-2.5 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex h-8 flex-[2] items-center justify-center gap-1 rounded-lg bg-[#1D4ED8] px-2.5 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap sm:flex-initial"
                   >
                     <span>Send to Compressor</span>
                     <ArrowRight className="h-3 w-3" aria-hidden="true" />

@@ -313,27 +313,27 @@ export function ProductView({
   };
 
   return (
-    <div className="space-y-12 pb-8 sm:space-y-16 sm:pb-10">
+    <div className="space-y-10 pb-8 sm:space-y-16 sm:pb-10">
       {/* 1. Hero Section — Asymmetric 2-Column Split + Full-Width Proof Strip */}
-      <section aria-label="Product overview" className="space-y-5 sm:space-y-6">
-        <div className="grid grid-cols-1 items-stretch gap-5 sm:gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-8">
+      <section aria-label="Product overview" className="space-y-4 sm:space-y-6">
+        <div className="grid grid-cols-1 items-stretch gap-4 sm:gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-8">
           {/* Left Focal Narrative */}
-          <div className="mac-card flex flex-col justify-between p-5 sm:p-8 lg:p-10">
-            <div className="space-y-5">
-              <div className="flex items-center gap-2.5">
+          <div className="mac-card flex flex-col justify-between p-4 sm:p-8 lg:p-10">
+            <div className="space-y-3.5 sm:space-y-5">
+              <div className="hidden items-center gap-2.5 sm:flex">
                 <BrandMark className="h-7 w-7 shrink-0" />
                 <span className="font-display text-lg font-bold tracking-tight text-[#111827]">
                   PressDocumentFit
                 </span>
               </div>
 
-              <p className="text-xs font-medium text-[#4B5563]">
+              <p className="text-[11px] font-medium text-[#4B5563] sm:text-xs">
                 Browser-local PDF compression · Strict KB ceiling solver · Zero server uploads
               </p>
 
               <h1
                 className="font-display font-bold tracking-tight text-[#111827] text-balance"
-                style={{ fontSize: 'clamp(2.25rem, 3.6vw, 3.35rem)', lineHeight: 1.08 }}
+                style={{ fontSize: 'clamp(1.75rem, 4vw, 3.35rem)', lineHeight: 1.1 }}
               >
                 Hit exact PDF size limits without ruining readability.
               </h1>
@@ -346,55 +346,57 @@ export function ProductView({
               </p>
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center gap-2.5 pt-2 sm:mt-8 sm:gap-3">
+            <div className="mt-5 flex flex-col gap-2 pt-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
               <button
                 type="button"
                 onClick={onOpenWorkspace}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28),inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] active:bg-[#1E3A8A] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28),inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] active:bg-[#1E3A8A] whitespace-nowrap sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
                 <span>Open Compressor</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
 
-              <button
-                type="button"
-                onClick={onOpenEditor}
-                onMouseEnter={() => preloadSection('editor')}
-                onFocus={() => preloadSection('editor')}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-black/[0.09] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:bg-[#F5F5F7] active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
-              >
-                <FilePenLine className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
-                <span>Open PDF Editor</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2 sm:contents">
+                <button
+                  type="button"
+                  onClick={onOpenEditor}
+                  onMouseEnter={() => preloadSection('editor')}
+                  onFocus={() => preloadSection('editor')}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-xs font-medium text-[#111827] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:bg-[#F5F5F7] active:scale-[0.98] whitespace-nowrap sm:min-h-[42px] sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+                >
+                  <FilePenLine className="h-3.5 w-3.5 text-[#1D4ED8] sm:h-4 sm:w-4" aria-hidden="true" />
+                  <span>PDF Editor</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  document
-                    .getElementById('showcase-films')
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-black/[0.09] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:bg-[#F5F5F7] active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
-              >
-                <Film className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
-                <span>Watch 30s Demo</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    document
+                      .getElementById('showcase-films')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-xs font-medium text-[#111827] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:bg-[#F5F5F7] active:scale-[0.98] whitespace-nowrap sm:min-h-[42px] sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+                >
+                  <Film className="h-3.5 w-3.5 text-[#1D4ED8] sm:h-4 sm:w-4" aria-hidden="true" />
+                  <span>30s Demo</span>
+                </button>
+              </div>
             </div>
           </div>
 
           {/* Right Architectural Proof Card — Before / After Schematic */}
-          <div className="mac-card flex flex-col justify-between p-5 sm:p-7">
-            <div className="flex items-center justify-between border-b border-[#ECEEF2] pb-3.5 text-xs">
-              <span className="font-semibold text-[#111827]">
-                14-Page Scanned Spec · Target ≤ 200 KB
+          <div className="mac-card flex flex-col justify-between p-4 sm:p-7">
+            <div className="flex items-center justify-between gap-2 border-b border-[#ECEEF2] pb-3 text-xs">
+              <span className="truncate font-semibold text-[#111827]">
+                14-Page Scanned Spec · ≤ 200 KB
               </span>
-              <span className="font-mono text-[#16A34A] tabular-nums">-96.1%</span>
+              <span className="shrink-0 font-mono font-semibold text-[#16A34A] tabular-nums">-96.1%</span>
             </div>
 
             {/* Clean architectural miniature comparison */}
-            <div className="my-5 grid grid-cols-2 gap-3">
-              <div className="rounded-lg border border-[#E4E7EC] bg-[#F9FAFB] p-3.5">
-                <div className="flex items-baseline justify-between text-[11px] text-[#6B7280]">
+            <div className="my-4 grid grid-cols-2 gap-2.5 sm:my-5 sm:gap-3">
+              <div className="rounded-lg border border-[#E4E7EC] bg-[#F9FAFB] p-2.5 sm:p-3.5">
+                <div className="flex flex-col gap-0.5 text-[11px] text-[#6B7280] sm:flex-row sm:items-baseline sm:justify-between">
                   <span>Original</span>
                   <span className="font-mono font-semibold text-[#111827] tabular-nums">
                     3.86 MB
@@ -441,9 +443,9 @@ export function ProductView({
                 </p>
               </div>
 
-              <div className="rounded-lg border border-[#BFDBFE] bg-[#EFF6FF]/40 p-3.5">
-                <div className="flex items-baseline justify-between text-[11px] text-[#1E3A8A]">
-                  <span>PressDocumentFit</span>
+              <div className="rounded-lg border border-[#BFDBFE] bg-[#EFF6FF]/40 p-2.5 sm:p-3.5">
+                <div className="flex flex-col gap-0.5 text-[11px] text-[#1E3A8A] sm:flex-row sm:items-baseline sm:justify-between">
+                  <span className="truncate">PressDocumentFit</span>
                   <span className="font-mono font-semibold text-[#16A34A] tabular-nums">
                     152.7 KB
                   </span>
@@ -500,36 +502,36 @@ export function ProductView({
         </div>
 
         {/* Full-Width 4-Column Quantitative Proof Strip */}
-        <div className="grid grid-cols-2 divide-y divide-[#ECEEF2] rounded-xl border border-[#E4E7EC] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-          <div className="p-5">
-            <div className="font-mono text-xl font-bold text-[#111827] tabular-nums">
-              100 KB / 200 KB
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-black/[0.08] bg-[#ECEEF2] shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:grid-cols-4">
+          <div className="bg-white p-3.5 sm:p-5">
+            <div className="font-mono text-base font-bold text-[#111827] tabular-nums sm:text-xl">
+              100 / 200 KB
             </div>
-            <div className="mt-1 text-xs text-[#6B7280]">
+            <div className="mt-1 text-[11px] leading-snug text-[#6B7280] sm:text-xs">
               Exact ceiling binary search against real PDF output bytes
             </div>
           </div>
-          <div className="p-5">
-            <div className="font-mono text-xl font-bold text-[#111827] tabular-nums">
+          <div className="bg-white p-3.5 sm:p-5">
+            <div className="font-mono text-base font-bold text-[#111827] tabular-nums sm:text-xl">
               5 Codecs
             </div>
-            <div className="mt-1 text-xs text-[#6B7280]">
+            <div className="mt-1 text-[11px] leading-snug text-[#6B7280] sm:text-xs">
               Vector, CCITT G4 1-bit, 2-bit Gray, 16-Color Indexed, JPEG
             </div>
           </div>
-          <div className="p-5">
-            <div className="font-mono text-xl font-bold text-[#111827] tabular-nums">
+          <div className="bg-white p-3.5 sm:p-5">
+            <div className="font-mono text-base font-bold text-[#111827] tabular-nums sm:text-xl">
               21-Step DPI
             </div>
-            <div className="mt-1 text-xs text-[#6B7280]">
+            <div className="mt-1 text-[11px] leading-snug text-[#6B7280] sm:text-xs">
               Solves the highest readable resolution that fits your cap
             </div>
           </div>
-          <div className="p-5">
-            <div className="font-mono text-xl font-bold text-[#111827] tabular-nums">
+          <div className="bg-white p-3.5 sm:p-5">
+            <div className="font-mono text-base font-bold text-[#111827] tabular-nums sm:text-xl">
               0 Bytes Sent
             </div>
-            <div className="mt-1 text-xs text-[#6B7280]">
+            <div className="mt-1 text-[11px] leading-snug text-[#6B7280] sm:text-xs">
               100% browser-local execution — files never touch a server
             </div>
           </div>
@@ -715,9 +717,9 @@ export function ProductView({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 rounded-xl border border-[#E4E7EC] bg-white p-6 lg:grid-cols-[1.1fr_0.9fr] lg:p-7">
+        <div className="mac-card grid grid-cols-1 gap-5 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[1.1fr_0.9fr] lg:p-7">
           {/* Interactive selectors */}
-          <div className="space-y-5">
+          <div className="space-y-4 sm:space-y-5">
             <div className="space-y-2">
               <span className="block text-xs font-semibold text-[#111827]">
                 Portal size ceiling
@@ -725,7 +727,7 @@ export function ProductView({
               <div
                 role="group"
                 aria-label="Choose target ceiling"
-                className="grid grid-cols-5 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+                className="mac-segmented grid grid-cols-5 gap-0.5 rounded-xl p-1 sm:gap-1"
               >
                 {QUICK_SIZE_TARGETS.map((t) => {
                   const active =
@@ -736,9 +738,9 @@ export function ProductView({
                       type="button"
                       aria-pressed={active}
                       onClick={() => setPlannerTarget({ value: t.value, unit: t.unit })}
-                      className={`min-h-[38px] rounded-md px-2 font-mono text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                      className={`min-h-[36px] rounded-lg px-0.5 font-mono text-[11px] font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap sm:min-h-[38px] sm:px-2 sm:text-xs focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
                         active
-                          ? 'bg-white text-[#111827] shadow-xs'
+                          ? 'mac-segmented-pill-active font-semibold'
                           : 'text-[#4B5563] hover:text-[#111827]'
                       }`}
                     >
@@ -757,7 +759,7 @@ export function ProductView({
                 <div
                   role="group"
                   aria-label="Choose page count range"
-                  className="grid grid-cols-3 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+                  className="mac-segmented grid grid-cols-3 gap-0.5 rounded-xl p-1 sm:gap-1"
                 >
                   {PAGE_TIERS.map((tier) => {
                     const active = plannerPages === tier.id;
@@ -767,9 +769,9 @@ export function ProductView({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setPlannerPages(tier.id)}
-                        className={`min-h-[38px] rounded-md px-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                        className={`min-h-[36px] rounded-lg px-1 text-[11px] font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap sm:min-h-[38px] sm:px-2 sm:text-xs focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
                           active
-                            ? 'bg-white text-[#111827] shadow-xs'
+                            ? 'mac-segmented-pill-active font-semibold'
                             : 'text-[#4B5563] hover:text-[#111827]'
                         }`}
                       >
@@ -787,7 +789,7 @@ export function ProductView({
                 <div
                   role="group"
                   aria-label="Choose document type"
-                  className="grid grid-cols-3 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+                  className="mac-segmented grid grid-cols-3 gap-0.5 rounded-xl p-1 sm:gap-1"
                 >
                   {DOC_KINDS.map((kind) => {
                     const active = plannerDocKind === kind.id;
@@ -797,9 +799,9 @@ export function ProductView({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setPlannerDocKind(kind.id)}
-                        className={`min-h-[38px] rounded-md px-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                        className={`min-h-[36px] rounded-lg px-1 py-1 text-center text-[11px] font-medium leading-tight transition-all duration-150 active:scale-[0.98] sm:min-h-[38px] sm:px-2 sm:text-xs sm:whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
                           active
-                            ? 'bg-white text-[#111827] shadow-xs'
+                            ? 'mac-segmented-pill-active font-semibold'
                             : 'text-[#4B5563] hover:text-[#111827]'
                         }`}
                       >
@@ -813,14 +815,14 @@ export function ProductView({
           </div>
 
           {/* Calculated Engine Recommendation */}
-          <div className="flex flex-col justify-between rounded-lg border border-[#E4E7EC] bg-[#F9FAFB] p-5">
+          <div className="flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-4 sm:p-5">
             <div className="space-y-3">
-              <div className="flex items-baseline justify-between border-b border-[#E4E7EC] pb-3">
+              <div className="flex items-baseline justify-between gap-2 border-b border-[#E4E7EC] pb-3">
                 <span className="text-xs font-medium text-[#4B5563]">
                   Recommended engine path
                 </span>
-                <span className="font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
-                  ~{plannerRecommendation.kbPerPage.toFixed(1)} KB / page
+                <span className="shrink-0 font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
+                  ~{plannerRecommendation.kbPerPage.toFixed(1)} KB / pg
                 </span>
               </div>
 
@@ -848,12 +850,12 @@ export function ProductView({
               <button
                 type="button"
                 onClick={handleLaunchPlannedConfig}
-                className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-4 py-2 text-center text-xs font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] sm:whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
                 <span>
-                  Open Workspace configured for ≤ {plannerRecommendation.targetLabel}
+                  Open Workspace for ≤ {plannerRecommendation.targetLabel}
                 </span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -881,9 +883,9 @@ export function ProductView({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 divide-y divide-[#ECEEF2] rounded-xl border border-[#E4E7EC] bg-white sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-black/[0.08] bg-[#ECEEF2] shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:grid-cols-2 lg:grid-cols-4">
           {SUBMISSION_WORKFLOWS.map((wf) => (
-            <div key={wf.id} className="flex flex-col justify-between p-6">
+            <div key={wf.id} className="flex flex-col justify-between bg-white p-4 sm:p-6">
               <div>
                 <div className="font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
                   {wf.ceiling}
@@ -1046,12 +1048,12 @@ export function ProductView({
       {/* 7. Privacy & Document Standards (Customer-Facing Trust Architecture) */}
       <section
         aria-label="Privacy and document compatibility standards"
-        className="grid grid-cols-1 gap-6 lg:grid-cols-2"
+        className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2"
       >
-        <div className="rounded-xl border border-[#E4E7EC] bg-white p-7">
+        <div className="mac-card p-5 sm:p-7">
           <div className="flex items-center gap-2.5 text-[#111827]">
-            <Lock className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
-            <h2 className="font-display text-lg font-semibold">
+            <Lock className="h-4 w-4 shrink-0 text-[#1D4ED8]" aria-hidden="true" />
+            <h2 className="font-display text-base font-semibold sm:text-lg">
               Zero-Upload Local Privacy Architecture
             </h2>
           </div>
@@ -1061,7 +1063,7 @@ export function ProductView({
             binarization, ITU-T T.6 CCITT Group 4 encoding, and final PDF object-stream
             assembly exclusively inside your local browser memory.
           </p>
-          <div className="mt-5 grid grid-cols-2 gap-4 border-t border-[#ECEEF2] pt-4 text-xs">
+          <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#ECEEF2] pt-4 text-xs sm:mt-5 sm:grid-cols-2 sm:gap-4">
             <div>
               <div className="font-semibold text-[#111827]">No cloud storage</div>
               <div className="mt-0.5 text-[#6B7280]">
@@ -1077,10 +1079,10 @@ export function ProductView({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#E4E7EC] bg-white p-7">
+        <div className="mac-card p-5 sm:p-7">
           <div className="flex items-center gap-2.5 text-[#111827]">
-            <FileCheck2 className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
-            <h2 className="font-display text-lg font-semibold">
+            <FileCheck2 className="h-4 w-4 shrink-0 text-[#1D4ED8]" aria-hidden="true" />
+            <h2 className="font-display text-base font-semibold sm:text-lg">
               Standards-Compliant PDF Output &amp; Print Fidelity
             </h2>
           </div>
@@ -1090,7 +1092,7 @@ export function ProductView({
             stripping redundant scanner metadata to output clean, universally readable PDF 1.7
             files.
           </p>
-          <div className="mt-5 grid grid-cols-2 gap-4 border-t border-[#ECEEF2] pt-4 text-xs">
+          <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#ECEEF2] pt-4 text-xs sm:mt-5 sm:grid-cols-2 sm:gap-4">
             <div className="flex items-start gap-2">
               <ShieldCheck
                 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#16A34A]"
@@ -1149,7 +1151,7 @@ export function ProductView({
           </p>
         </div>
 
-        <div className="divide-y divide-[#ECEEF2] rounded-xl border border-[#E4E7EC] bg-white">
+        <div className="mac-card divide-y divide-[#ECEEF2] overflow-hidden">
           {FAQ_ITEMS.map((item, idx) => {
             const isOpen = openFaqIdx === idx;
             return (
@@ -1158,7 +1160,7 @@ export function ProductView({
                   type="button"
                   onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
                   aria-expanded={isOpen}
-                  className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm font-semibold text-[#111827] transition-colors hover:bg-[#F9FAFB] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1D4ED8]"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-sm font-semibold text-[#111827] transition-colors hover:bg-[#F9FAFB] sm:gap-4 sm:px-6 sm:py-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1D4ED8]"
                 >
                   <span>{item.question}</span>
                   <ChevronDown
@@ -1169,7 +1171,7 @@ export function ProductView({
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-6 pb-5 text-sm leading-relaxed text-[#4B5563]">
+                  <div className="px-4 pb-4 text-sm leading-relaxed text-[#4B5563] sm:px-6 sm:pb-5">
                     {item.answer}
                   </div>
                 )}
@@ -1182,7 +1184,7 @@ export function ProductView({
       {/* 9. Closing Conversion Band */}
       <section
         aria-label="Get started"
-        className="flex flex-col items-start justify-between gap-6 rounded-xl border border-[#E4E7EC] bg-white p-7 sm:flex-row sm:items-center sm:p-9"
+        className="mac-card flex flex-col items-start justify-between gap-5 p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-9"
       >
         <div className="max-w-xl">
           <h2 className="font-display text-xl font-bold tracking-tight text-[#111827] sm:text-2xl">
@@ -1193,11 +1195,11 @@ export function ProductView({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
+        <div className="flex w-full flex-col items-stretch gap-2.5 sm:w-auto sm:flex-row sm:items-center sm:gap-3 shrink-0">
           <button
             type="button"
             onClick={onOpenWorkspace}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
           >
             <span>Open Workspace</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1205,7 +1207,7 @@ export function ProductView({
           <button
             type="button"
             onClick={onOpenGuide}
-            className="inline-flex min-h-[42px] items-center rounded-lg border border-[#D0D5DD] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] transition-colors hover:bg-[#F3F4F6] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+            className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-black/[0.09] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] transition-all duration-150 hover:bg-[#F3F4F6] active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
           >
             Read How It Fits
           </button>

@@ -74,14 +74,14 @@ export function DropEmptyState({
   return (
     <section
       aria-label="Upload scanned PDF"
-      className="mac-card flex flex-col gap-6 p-5 sm:gap-7 sm:p-8 lg:p-10"
+      className="mac-card flex flex-col gap-5 p-4 sm:gap-7 sm:p-8 lg:p-10"
     >
       {/* Headline & concise value statement */}
-      <div className="max-w-2xl space-y-2.5">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-[#111827] text-balance sm:text-3xl">
+      <div className="max-w-2xl space-y-2">
+        <h1 className="font-display text-xl font-bold tracking-tight text-[#111827] text-balance sm:text-3xl">
           Shrink scanned PDFs to an exact KB target.
         </h1>
-        <p className="text-sm leading-relaxed text-[#4B5563] sm:text-[15px]">
+        <p className="text-xs leading-relaxed text-[#4B5563] sm:text-[15px]">
           Upload one PDF or a bulk batch to fit strict portal ceilings like 200 KB or 100 KB,
           then inspect readability or chain into the PDF Editor and toolkit. Everything runs
           locally in your browser.
@@ -93,7 +93,7 @@ export function DropEmptyState({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-9 text-center transition-all duration-150 sm:px-6 sm:py-11 ${
+        className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-7 text-center transition-all duration-150 sm:px-6 sm:py-11 ${
           isDragOver
             ? 'border-[#1D4ED8] bg-blue-50/60'
             : 'border-[#CBD5E1]/90 bg-[#F9FAFB] hover:border-[#94A3B8]'
@@ -140,13 +140,13 @@ export function DropEmptyState({
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-5 flex w-full flex-col items-stretch justify-center gap-2.5 sm:mt-6 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
           <button
             type="button"
             onClick={onSingleUploadClick}
             disabled={isLoadingFiles}
             data-testid="single-pdf-upload-btn"
-            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+            className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
           >
             <FileUp className="h-4 w-4" aria-hidden="true" />
             <span>Single PDF Upload</span>
@@ -157,7 +157,7 @@ export function DropEmptyState({
             onClick={onBulkUploadClick}
             disabled={isLoadingFiles}
             data-testid="bulk-pdf-upload-btn"
-            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-[#D0D5DD] bg-white px-5 py-2.5 text-sm font-semibold text-[#111827] transition-colors hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-50 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+            className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-black/[0.09] bg-white px-5 py-2.5 text-sm font-semibold text-[#111827] transition-all duration-150 hover:border-[#1D4ED8] hover:text-[#1D4ED8] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
           >
             <Files className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
             <span>Bulk Upload (Multiple PDFs)</span>
@@ -167,21 +167,21 @@ export function DropEmptyState({
 
       {/* Quick cross-tool launcher */}
       <div className="border-t border-[#ECEEF2] pt-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <span className="text-xs font-semibold text-[#111827]">
             Or jump straight into another PDF tool
           </span>
-          <span className="text-xs text-[#6B7280]">
+          <span className="text-[11px] text-[#6B7280] sm:text-xs">
             Any files you upload stay available across all tools
           </span>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <button
             type="button"
             onClick={onOpenEditor}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE] whitespace-nowrap"
+            className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE] whitespace-nowrap sm:justify-start"
           >
-            <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
+            <FilePenLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>PDF Editor</span>
           </button>
           {QUICK_TOOL_LINKS.map((tool) => {
@@ -191,10 +191,10 @@ export function DropEmptyState({
                 key={tool.id}
                 type="button"
                 onClick={() => onOpenTool(tool.id)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-medium text-[#374151] transition-colors hover:border-[#CBD5E1] hover:bg-[#F7F8FA] hover:text-[#111827] whitespace-nowrap"
+                className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-[#E4E7EC] bg-white px-2.5 py-1.5 text-xs font-medium text-[#374151] transition-colors hover:border-[#CBD5E1] hover:bg-[#F7F8FA] hover:text-[#111827] whitespace-nowrap sm:justify-start sm:px-3"
               >
-                <Icon className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
-                <span>{tool.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" aria-hidden="true" />
+                <span className="truncate">{tool.label}</span>
               </button>
             );
           })}

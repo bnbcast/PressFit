@@ -44,20 +44,43 @@ export function PdfToolsHubView({
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-6">
-      {/* Left Tool Rail */}
+      {/* Left Tool Rail (compact mobile switcher on < lg, full sidebar on lg+) */}
       <aside
         aria-label="PDF tools directory"
-        className="mac-card flex flex-col gap-4 p-3.5 sm:gap-5 sm:p-4 lg:sticky lg:top-[76px] lg:self-start"
+        className="mac-card flex flex-col gap-3 p-3 sm:p-4 lg:sticky lg:top-[76px] lg:gap-5 lg:self-start"
       >
-        <div className="border-b border-[#ECEEF2] pb-3">
-          <h2 className="font-display text-sm font-bold text-[#111827]">PDF Toolkit</h2>
-          <p className="mt-0.5 text-[11px] text-[#6B7280]">
-            100% browser-local · Chain into Exact-Size Compressor
-          </p>
+        <div className="flex items-center justify-between gap-2 lg:block lg:border-b lg:border-[#ECEEF2] lg:pb-3">
+          <div>
+            <h2 className="font-display text-sm font-bold text-[#111827]">PDF Toolkit</h2>
+            <p className="hidden mt-0.5 text-[11px] text-[#6B7280] lg:block">
+              100% browser-local · Chain into Exact-Size Compressor
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 lg:hidden">
+            <span className="font-mono text-[11px] text-[#6B7280] tabular-nums">
+              {isLoadingSessionFiles ? (
+                <span className="inline-flex items-center gap-1 text-[#1D4ED8]">
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  Loading…
+                </span>
+              ) : (
+                `${sessionQueue.length} PDF${sessionQueue.length === 1 ? '' : 's'}`
+              )}
+            </span>
+            <button
+              type="button"
+              disabled={isLoadingSessionFiles}
+              onClick={() => bulkSessionInputRef.current?.click()}
+              className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#1D4ED8] px-2.5 text-[11px] font-semibold text-white active:scale-[0.98] disabled:opacity-50 whitespace-nowrap"
+            >
+              <Files className="h-3 w-3" aria-hidden="true" />
+              <span>+ Upload</span>
+            </button>
+          </div>
         </div>
 
-        {/* Shared Session Uploader (Single + Bulk) */}
-        <div className="space-y-2 border-b border-[#ECEEF2] pb-4">
+        {/* Shared Session Uploader (hidden on mobile where header + Upload & tool dropzone handle uploads) */}
+        <div className="hidden space-y-2 border-b border-[#ECEEF2] pb-4 lg:block">
           <input
             ref={singleSessionInputRef}
             type="file"
@@ -120,10 +143,10 @@ export function PdfToolsHubView({
           </div>
         </div>
 
-        {/* Compact horizontal tool switcher on mobile/tablet (< lg) */}
+        {/* Clean 2-col / wrapped pill switcher on mobile (< lg) so ALL 7 tools are immediately visible with zero hidden overflow */}
         <nav
           aria-label="PDF tool selector mobile"
-          className="mac-segmented flex items-center gap-1 overflow-x-auto rounded-xl p-1 lg:hidden"
+          className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:hidden"
         >
           {PDF_TOOL_CATALOG.map((tool) => {
             const Icon = tool.icon;
@@ -134,10 +157,10 @@ export function PdfToolsHubView({
                 type="button"
                 onClick={() => onSelectTool(tool.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left text-[11px] font-medium transition-all duration-150 active:scale-[0.98] last:col-span-2 sm:px-2.5 sm:text-xs sm:last:col-span-1 ${
                   isActive
-                    ? 'mac-segmented-pill-active font-semibold'
-                    : 'text-[#4B5563] hover:text-[#111827]'
+                    ? 'border-[#1D4ED8] bg-[#EFF6FF] font-semibold text-[#1D4ED8] shadow-xs'
+                    : 'border-black/[0.07] bg-[#F9FAFB] text-[#374151] hover:bg-white'
                 }`}
               >
                 <Icon
@@ -146,7 +169,7 @@ export function PdfToolsHubView({
                   }`}
                   aria-hidden="true"
                 />
-                <span>{tool.label}</span>
+                <span className="truncate">{tool.label}</span>
               </button>
             );
           })}
@@ -234,7 +257,7 @@ export function PdfToolsHubView({
           </div>
         </nav>
 
-        <div className="space-y-1.5 border-t border-[#ECEEF2] pt-3">
+        <div className="hidden space-y-1.5 border-t border-[#ECEEF2] pt-3 lg:block">
           <button
             type="button"
             onClick={onOpenCompressor}
@@ -260,7 +283,7 @@ export function PdfToolsHubView({
       {/* Active Tool Stage */}
       <section
         aria-label="Active PDF tool workspace"
-        className="min-w-0 rounded-xl border border-[#E4E7EC] bg-white p-5 sm:p-7"
+        className="mac-card min-w-0 p-4 sm:p-7"
       >
         {activeTool === 'merge' && (
           <MergePdfTool

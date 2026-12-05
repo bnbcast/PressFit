@@ -176,7 +176,7 @@ export function PdfToImagesTool({ sessionQueue }: PdfToImagesToolProps) {
               <div
                 role="group"
                 aria-label="Export DPI"
-                className="mac-segmented grid grid-cols-2 gap-1 rounded-xl p-1 sm:grid-cols-4"
+                className="mac-segmented grid grid-cols-4 gap-1 rounded-xl p-1"
               >
                 {DPI_OPTIONS.map((opt) => (
                   <button
@@ -255,7 +255,7 @@ export function PdfToImagesTool({ sessionQueue }: PdfToImagesToolProps) {
               <button
                 type="button"
                 onClick={handleDownloadZip}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#111827] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1F2937] whitespace-nowrap"
+                className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#111827] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1F2937] whitespace-nowrap sm:w-auto"
               >
                 <Package className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Download All (.zip)</span>

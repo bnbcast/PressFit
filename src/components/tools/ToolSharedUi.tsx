@@ -65,7 +65,7 @@ export function ToolDropZone({
           setIsDragOver(false);
         }}
         onDrop={handleDrop}
-        className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors duration-150 ${
+        className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-7 text-center transition-colors duration-150 sm:px-6 sm:py-10 ${
           isDragOver
             ? 'border-[#1D4ED8] bg-blue-50/50'
             : 'border-[#CBD5E1] bg-[#F9FAFB] hover:border-[#94A3B8]'
@@ -109,7 +109,7 @@ export function ToolDropZone({
         </div>
         <p className="font-display text-base font-semibold text-[#111827]">{title}</p>
         <p className="mt-1 max-w-md text-xs text-[#6B7280]">{subtitle}</p>
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+        <div className="mt-5 flex w-full flex-col items-stretch justify-center gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
           {multiple ? (
             <>
               <button
@@ -170,7 +170,7 @@ export function ToolDropZone({
                 type="button"
                 disabled={disabled}
                 onClick={() => onSessionItemPicked(item)}
-                className="inline-flex min-h-[36px] max-w-[280px] items-center gap-2 rounded-lg border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs font-medium text-[#111827] transition-colors hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[36px] max-w-full items-center gap-2 rounded-xl border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs font-medium text-[#111827] transition-colors hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-50 sm:max-w-[280px] focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
               >
                 <FileText className="h-3.5 w-3.5 shrink-0 text-[#4B5563]" aria-hidden="true" />
                 <span className="truncate">{item.name}</span>
@@ -269,7 +269,7 @@ export function ToolResultBanner({
         <button
           type="button"
           onClick={onDownload}
-          className={`inline-flex items-center gap-1.5 rounded-lg bg-[#111827] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1F2937] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] ${
+          className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#111827] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1F2937] whitespace-nowrap sm:flex-initial focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] ${
             compact ? 'min-h-[34px] py-1.5' : 'min-h-[38px] py-2'
           }`}
         >
@@ -281,7 +281,7 @@ export function ToolResultBanner({
           <button
             type="button"
             onClick={onSaveToSession}
-            className={`inline-flex items-center gap-1.5 rounded-lg border border-[#16A34A] bg-white px-3.5 text-xs font-semibold text-[#15803D] transition-colors hover:bg-[#DCFCE7] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16A34A] ${
+            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#16A34A] bg-white px-3.5 text-xs font-semibold text-[#15803D] transition-colors hover:bg-[#DCFCE7] whitespace-nowrap sm:flex-initial focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16A34A] ${
               compact ? 'min-h-[34px] py-1.5' : 'min-h-[38px] py-2'
             }`}
           >
@@ -294,7 +294,7 @@ export function ToolResultBanner({
           type="button"
           disabled={isSendingToCompressor}
           onClick={onSendToCompressor}
-          className={`inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] ${
+          className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap sm:flex-initial focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] ${
             compact ? 'min-h-[34px] py-1.5' : 'min-h-[38px] py-2'
           }`}
         >

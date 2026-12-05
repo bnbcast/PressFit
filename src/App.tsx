@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, FilePenLine, Files, FileUp, Loader2, SlidersHorizontal, Wrench, X } from 'lucide-react';
+import { ChevronDown, Download, FilePenLine, Files, FileUp, Loader2, SlidersHorizontal, Wrench, X } from 'lucide-react';
 import { BrandMark } from './components/BrandMark';
 import { ControlRail } from './components/ControlRail';
 import { DropEmptyState } from './components/DropEmptyState';
@@ -988,7 +988,7 @@ export default function App() {
   const loadPct = Math.max(8, clampProgressPercent(loadProgress?.ratio ?? 0.25));
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F7F8FA] text-[#111827]">
+    <div className="flex min-h-screen flex-col bg-[#F5F5F7] text-[#111827]">
       {/* Hidden global file inputs (Single PDF + Bulk Multiple PDFs) */}
       <input
         ref={singleFileInputRef}
@@ -1188,44 +1188,50 @@ export default function App() {
           aria-hidden={activeSection !== 'workspace'}
         >
           {/* Sticky Top Mobile Compress Bar (< lg) */}
-          <div className="mac-card sticky top-[106px] z-20 flex flex-wrap items-center justify-between gap-2 p-2.5 sm:top-[110px] lg:hidden">
-            <div className="flex items-center gap-1.5 overflow-x-auto">
-              {(
-                [
-                  { label: '100K', value: '100', unit: 'KB' },
-                  { label: '200K', value: '200', unit: 'KB' },
-                  { label: '500K', value: '500', unit: 'KB' },
-                ] as const
-              ).map((preset) => {
-                const selected =
-                  settings.targetValue.trim() === preset.value &&
-                  settings.targetUnit === preset.unit;
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() =>
-                      setSettings((prev) => ({
-                        ...prev,
-                        targetValue: preset.value,
-                        targetUnit: preset.unit,
-                      }))
-                    }
-                    className={`min-h-[32px] rounded-lg px-2.5 py-1 font-mono text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
-                      selected
-                        ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8] ring-1 ring-[#1D4ED8]/30'
-                        : 'bg-[#F3F4F6] text-[#4B5563]'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
+          <div className="mac-card sticky top-[calc(var(--app-header-h,93px)+4px)] z-20 flex flex-col gap-2 p-2.5 lg:hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div
+                role="group"
+                aria-label="Quick mobile target size"
+                className="mac-segmented grid flex-1 grid-cols-3 gap-0.5 rounded-xl p-0.5"
+              >
+                {(
+                  [
+                    { label: '100 KB', value: '100', unit: 'KB' },
+                    { label: '200 KB', value: '200', unit: 'KB' },
+                    { label: '500 KB', value: '500', unit: 'KB' },
+                  ] as const
+                ).map((preset) => {
+                  const selected =
+                    settings.targetValue.trim() === preset.value &&
+                    settings.targetUnit === preset.unit;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          targetValue: preset.value,
+                          targetUnit: preset.unit,
+                        }))
+                      }
+                      className={`min-h-[32px] rounded-lg px-1.5 py-1 font-mono text-[11px] font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
+                        selected
+                          ? 'mac-segmented-pill-active font-semibold text-[#1D4ED8]'
+                          : 'text-[#4B5563]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
               <button
                 type="button"
                 aria-expanded={showMobileCompressSettings}
                 onClick={() => setShowMobileCompressSettings((v) => !v)}
-                className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
+                className={`inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
                   showMobileCompressSettings
                     ? 'border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8]'
                     : 'border-black/[0.08] bg-white text-[#374151]'
@@ -1243,42 +1249,77 @@ export default function App() {
             </div>
 
             {activeItem && (
-              <button
-                type="button"
-                onClick={() => void handleCompressActive()}
-                disabled={!canCompressActive}
-                className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#94A3B8] whitespace-nowrap"
-              >
-                {activeItem.status === 'compressing' ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    <span>Compressing…</span>
-                  </>
-                ) : (
-                  <span>
-                    {activeItem.result ? 'Re-compress' : `Compress ≤ ${targetLabel}`}
-                  </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMobileCompressSettings(false);
+                    void handleCompressActive();
+                  }}
+                  disabled={!canCompressActive}
+                  className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#94A3B8] whitespace-nowrap"
+                >
+                  {activeItem.status === 'compressing' ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      <span>Compressing…</span>
+                    </>
+                  ) : (
+                    <span>
+                      {activeItem.result ? `Re-compress ≤ ${targetLabel}` : `Compress ≤ ${targetLabel}`}
+                    </span>
+                  )}
+                </button>
+                {activeItem.result && activeItem.status !== 'compressing' && (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadItem(activeItem)}
+                    className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#111827] px-3.5 py-1.5 text-xs font-semibold text-white transition-all duration-150 hover:bg-[#1F2937] active:scale-[0.98] whitespace-nowrap"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Save</span>
+                  </button>
                 )}
-              </button>
+              </div>
             )}
           </div>
 
-          <div className={showMobileCompressSettings ? 'block lg:order-1' : 'hidden lg:block lg:order-1'}>
-            <ControlRail
-              settings={settings}
-              onChangeSettings={setSettings}
-              activeItem={activeItem}
-              queueCount={queue.length}
-              isCompressingAny={isCompressingAny}
-              onCompressActive={handleCompressActive}
-              onCompressAll={handleCompressAll}
-            />
+          <div
+            className={
+              showMobileCompressSettings
+                ? 'fixed inset-0 z-40 flex items-end justify-center bg-black/30 p-3 backdrop-blur-[1px] sm:items-center lg:static lg:inset-auto lg:z-auto lg:order-1 lg:block lg:bg-transparent lg:p-0 lg:backdrop-blur-none'
+                : 'hidden lg:order-1 lg:block'
+            }
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setShowMobileCompressSettings(false);
+              }
+            }}
+          >
+            <div className="max-h-[84dvh] w-full max-w-md overflow-y-auto rounded-2xl lg:max-h-none lg:max-w-none lg:overflow-visible">
+              <ControlRail
+                settings={settings}
+                onChangeSettings={setSettings}
+                activeItem={activeItem}
+                queueCount={queue.length}
+                isCompressingAny={isCompressingAny}
+                onCompressActive={() => {
+                  setShowMobileCompressSettings(false);
+                  handleCompressActive();
+                }}
+                onCompressAll={() => {
+                  setShowMobileCompressSettings(false);
+                  void handleCompressAll();
+                }}
+                onCloseMobile={() => setShowMobileCompressSettings(false)}
+              />
+            </div>
           </div>
 
-          <div className="order-1 min-w-0 space-y-4 lg:order-2">
+          <div className="order-1 min-w-0 space-y-3.5 sm:space-y-4 lg:order-2">
             {/* Compact file selector strip + Single/Bulk Add + Cross-Tool shortcuts when files are loaded */}
             {queue.length > 0 && (
-              <div className="mac-card flex flex-wrap items-center justify-between gap-2 p-2">
+              <div className="mac-card flex flex-col gap-2 p-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <div
                   role="tablist"
                   aria-label="Loaded PDF files"
@@ -1293,7 +1334,7 @@ export default function App() {
                         role="tab"
                         aria-selected={selected}
                         onClick={() => setActiveId(item.id)}
-                        className={`flex min-h-[34px] max-w-[240px] items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                        className={`flex min-h-[34px] max-w-[220px] items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 sm:max-w-[240px] sm:px-3 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
                           selected
                             ? 'bg-[#111827] text-white'
                             : 'text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]'
@@ -1315,12 +1356,12 @@ export default function App() {
                     );
                   })}
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:shrink-0">
                   <button
                     type="button"
                     onClick={() => openSingleFilePicker(null)}
                     disabled={isCompressingAny}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-45 whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg border border-[#E4E7EC] px-2 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-45 whitespace-nowrap sm:px-2.5"
                   >
                     <FileUp className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
                     <span>+ Single</span>
@@ -1329,7 +1370,7 @@ export default function App() {
                     type="button"
                     onClick={() => openBulkFilePicker(null)}
                     disabled={isCompressingAny}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-45 whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg border border-[#E4E7EC] px-2 py-1 text-xs font-medium text-[#374151] hover:border-[#1D4ED8] hover:text-[#1D4ED8] disabled:opacity-45 whitespace-nowrap sm:px-2.5"
                   >
                     <Files className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
                     <span>+ Bulk</span>
@@ -1338,7 +1379,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleOpenInEditor(activeItem)}
-                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] whitespace-nowrap shrink-0"
+                      className="inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] whitespace-nowrap sm:px-2.5"
                     >
                       <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Edit PDF</span>
@@ -1347,7 +1388,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveSection('tools')}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
+                    className="hidden sm:inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
                   >
                     <Wrench className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
                     <span>Tools</span>
@@ -1355,7 +1396,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveSection('queue')}
-                    className="inline-flex min-h-[32px] items-center rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
+                    className="hidden sm:inline-flex min-h-[32px] items-center rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#374151] hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
                   >
                     Files ({queue.length})
                   </button>
@@ -1450,7 +1491,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="mac-glass sticky bottom-0 z-30 hidden border-t border-black/[0.08] md:block">
+      <footer className="mac-glass hidden border-t border-black/[0.08] md:block lg:sticky lg:bottom-0 lg:z-30">
         <div
           className={`mx-auto flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-[#6B7280] sm:gap-3 sm:px-6 sm:py-2.5 lg:px-8 ${
             isAppFullscreen ? 'max-w-none' : 'max-w-[1440px]'

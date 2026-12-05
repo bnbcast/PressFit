@@ -27,6 +27,7 @@ import {
   Maximize2,
   Minimize2,
   Minus,
+  MoreHorizontal,
   MousePointer2,
   Plus,
   Redo2,
@@ -428,8 +429,13 @@ export function DirectPdfPageEditor({
   const activeFileKey = activeDoc?.fileKey ?? null;
   const activePageIndex = activeDoc?.activePageIndex ?? 0;
   const zoom = activeDoc?.zoom ?? 100;
-  const [viewportWidth, setViewportWidth] = useState<number>(0);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? Math.max(240, Math.round(window.innerWidth - 28)) : 780
+  );
   const [showMobilePages, setShowMobilePages] = useState(false);
+  const [showMobileOptions, setShowMobileOptions] = useState(false);
+  const [showMobileMoreTools, setShowMobileMoreTools] = useState(false);
+  const [isMobileInputFocused, setIsMobileInputFocused] = useState(false);
   const history = activeDoc?.history ?? EMPTY_HISTORY;
   const gitRecord = activeDoc?.gitRecord ?? null;
   const selectedId = activeDoc?.selectedId ?? null;
@@ -1922,12 +1928,12 @@ export function DirectPdfPageEditor({
     const ro = new ResizeObserver(updateWidth);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [loadedPdf, isFullscreen]);
+  }, [loadedPdf, isFullscreen, isActive]);
 
   const maxPageDisplayWidth = useMemo(
     () =>
       viewportWidth > 0
-        ? Math.min(780, Math.max(240, viewportWidth - (viewportWidth < 640 ? 12 : 32)))
+        ? Math.min(780, Math.max(240, viewportWidth - (viewportWidth < 640 ? 8 : 32)))
         : 780,
     [viewportWidth]
   );
@@ -3259,6 +3265,30 @@ export function DirectPdfPageEditor({
     <div
       ref={editorRootRef}
       data-testid="pdf-editor-root"
+      onFocusCapture={(e) => {
+        const el = e.target as HTMLElement | null;
+        if (
+          el &&
+          (el.tagName === 'TEXTAREA' ||
+            (el.tagName === 'INPUT' &&
+              ['text', 'search', 'number'].includes((el as HTMLInputElement).type)))
+        ) {
+          setIsMobileInputFocused(true);
+        }
+      }}
+      onBlurCapture={(e) => {
+        const next = e.relatedTarget as HTMLElement | null;
+        if (
+          !next ||
+          (next.tagName !== 'TEXTAREA' &&
+            !(
+              next.tagName === 'INPUT' &&
+              ['text', 'search', 'number'].includes((next as HTMLInputElement).type)
+            ))
+        ) {
+          setIsMobileInputFocused(false);
+        }
+      }}
       className={
         isFullscreen
           ? 'fixed inset-0 z-50 flex flex-col gap-3 overflow-y-auto bg-[#F7F8FA] p-3 sm:p-5'
@@ -3308,13 +3338,15 @@ export function DirectPdfPageEditor({
         <ToolProgressBar message={loadingProgress.label} ratio={loadingProgress.ratio} />
       )}
 
-      {/* Multi-File Open Tabs Strip */}
+      {/* Multi-File Open Tabs Strip (auto-hidden on mobile when only 1 doc is open to maximize canvas space) */}
       {openDocs.length > 0 && (
         <div
           role="tablist"
           aria-label="Open PDF editor documents"
           data-testid="pdf-editor-tabs"
-          className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-[#E4E7EC] bg-white px-2 py-1.5"
+          className={`items-center gap-1.5 overflow-x-auto rounded-xl border border-[#E4E7EC] bg-white px-2 py-1.5 ${
+            openDocs.length > 1 ? 'flex' : 'hidden md:flex'
+          }`}
         >
           {openDocs.map((docTab) => {
             const isTabActive = docTab.id === activeDoc?.id;
@@ -3375,22 +3407,352 @@ export function DirectPdfPageEditor({
         </div>
       )}
 
-      {/* Streamlined Docs-Style Top Ribbon + Sticky Save/Error Status */}
+      {/* Streamlined Top Ribbon (Compact Mobile Bar + Full Desktop Ribbon) + Sticky Save/Error Status */}
       <div
         className={
           isFullscreen
             ? 'sticky top-0 z-30 space-y-2'
-            : 'md:sticky md:top-[64px] z-30 space-y-2'
+            : 'sticky top-[calc(var(--app-header-h,93px)+4px)] z-20 space-y-2 md:z-30'
         }
       >
         <div
           className={
             isFullscreen
-              ? 'mac-card px-3 py-2 shadow-xs'
-              : 'mac-card px-3 py-2'
+              ? 'mac-card px-2.5 py-2 shadow-xs sm:px-3'
+              : 'mac-card px-2.5 py-2 sm:px-3'
           }
         >
-          <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
+          {/* Compact Single-Row Mobile Top Bar (< md) */}
+          <div className="flex items-center justify-between gap-1 md:hidden">
+            <div className="flex min-w-0 items-center gap-1">
+              {loadedPdf.pageCount > 1 ? (
+                <button
+                  type="button"
+                  aria-expanded={showMobilePages}
+                  onClick={() => {
+                    setShowMobilePages((v) => !v);
+                    setShowMobileOptions(false);
+                  }}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border px-1.5 text-xs font-semibold whitespace-nowrap transition-colors min-[400px]:px-2 ${
+                    showMobilePages
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'border-black/[0.08] bg-[#F5F5F7] text-[#111827]'
+                  }`}
+                >
+                  <span className="font-mono text-[11px] tabular-nums">
+                    {activePageIndex + 1}/{loadedPdf.pageCount}
+                  </span>
+                  <span className="hidden min-[420px]:inline text-[11px] font-medium text-[#4B5563]">
+                    Pages
+                  </span>
+                </button>
+              ) : (
+                <span
+                  className="truncate text-xs font-semibold text-[#111827]"
+                  title={loadedPdf.filename}
+                >
+                  {loadedPdf.filename}
+                </span>
+              )}
+
+              {/* Always-sticky Mobile Zoom Control */}
+              <div className="inline-flex h-8 shrink-0 items-center rounded-xl border border-black/[0.08] bg-[#F5F5F7] p-0.5">
+                <button
+                  type="button"
+                  aria-label="Zoom out"
+                  onClick={() => {
+                    const prev = ZOOM_LEVELS.filter((lvl) => lvl < zoom);
+                    applyAnchoredZoom(prev[prev.length - 1] ?? ZOOM_LEVELS[0]);
+                  }}
+                  className="hidden min-[360px]:inline-flex h-6 w-5 items-center justify-center rounded-lg text-[#4B5563] active:bg-white"
+                >
+                  <Minus className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Reset zoom to 100%"
+                  onClick={() => applyAnchoredZoom(zoom === 100 ? 150 : 100)}
+                  className="h-6 min-w-[30px] rounded-lg px-0.5 text-center font-mono text-[10px] font-semibold text-[#111827] tabular-nums active:bg-white"
+                >
+                  {zoom}%
+                </button>
+                <button
+                  type="button"
+                  aria-label="Zoom in"
+                  onClick={() => {
+                    const next =
+                      ZOOM_LEVELS.find((lvl) => lvl > zoom) ?? ZOOM_LEVELS[ZOOM_LEVELS.length - 1];
+                    applyAnchoredZoom(next);
+                  }}
+                  className="hidden min-[360px]:inline-flex h-6 w-5 items-center justify-center rounded-lg text-[#4B5563] active:bg-white"
+                >
+                  <Plus className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                aria-label="Find and replace"
+                onClick={() => {
+                  setShowMobileOptions(false);
+                  setShowMobilePages(false);
+                  setShowFindBar((v) => {
+                    const next = !v;
+                    if (next) {
+                      window.requestAnimationFrame(() => {
+                        findInputRef.current?.focus();
+                      });
+                    }
+                    return next;
+                  });
+                }}
+                className={`inline-flex h-8 w-7 items-center justify-center rounded-xl border transition-colors min-[400px]:w-8 ${
+                  showFindBar
+                    ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                    : 'border-black/[0.08] bg-white text-[#374151]'
+                }`}
+              >
+                <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+
+              {gitRecord && (
+                <button
+                  type="button"
+                  aria-label="Toggle edit history"
+                  onClick={() => {
+                    setShowMobileOptions(false);
+                    setShowMobilePages(false);
+                    setShowHistoryPanel((v) => !v);
+                  }}
+                  className={`relative inline-flex h-8 items-center gap-1 rounded-xl border px-1.5 text-xs font-medium transition-colors min-[400px]:px-2 ${
+                    showHistoryPanel
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'border-black/[0.08] bg-white text-[#374151]'
+                  }`}
+                >
+                  <History className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="font-mono text-[10px] tabular-nums">{gitRecord.commits.length}</span>
+                  {hasUncommittedGitChanges && (
+                    <span
+                      className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-white bg-[#D97706]"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                aria-label="More editor options"
+                aria-expanded={showMobileOptions}
+                onClick={() => {
+                  setShowMobileOptions((v) => !v);
+                  setShowMobilePages(false);
+                  setShowMobileMoreTools(false);
+                }}
+                className={`inline-flex h-8 w-7 items-center justify-center rounded-xl border transition-colors min-[400px]:w-8 ${
+                  showMobileOptions
+                    ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                    : 'border-black/[0.08] bg-white text-[#374151]'
+                }`}
+              >
+                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => void handleSaveEditedPdf()}
+                className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#1D4ED8] px-2 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap min-[400px]:px-2.5"
+              >
+                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {isSaving
+                    ? '…'
+                    : annotations.length > 0
+                    ? `Save (${annotations.length})`
+                    : 'Save'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Sticky-Attached Mobile/Tablet Page Switcher Drawer (< lg) — always opens in view regardless of scroll position */}
+          {showMobilePages && loadedPdf.pageCount > 1 && (
+            <div
+              data-testid="mobile-pages-drawer"
+              className="mt-2 border-t border-[#ECEEF2] pt-2 lg:hidden"
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
+                <span
+                  className="truncate text-[11px] font-semibold text-[#111827]"
+                  title={loadedPdf.filename}
+                >
+                  {loadedPdf.filename}
+                </span>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="font-mono text-[10px] text-[#6B7280] tabular-nums">
+                    {loadedPdf.pageCount}p
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Close page switcher"
+                    onClick={() => setShowMobilePages(false)}
+                    className="rounded-md p-0.5 text-[#6B7280] hover:bg-[#F3F4F6]"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {loadedPdf.pages.map((p) => {
+                  const active = p.pageIndex === activePageIndex;
+                  const edits = editCountByPage.get(p.pageIndex) ?? 0;
+                  return (
+                    <button
+                      key={p.pageIndex}
+                      type="button"
+                      onClick={() => {
+                        blurFocusedField();
+                        setActivePageIndex(p.pageIndex);
+                        selectElement(null);
+                        setShowMobilePages(false);
+                        window.requestAnimationFrame(() => {
+                          pageStageWrapperRefs.current[p.pageIndex]?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'start',
+                          });
+                        });
+                      }}
+                      className={`w-18 shrink-0 rounded-xl border p-1 text-left transition-all duration-150 active:scale-[0.98] ${
+                        active
+                          ? 'border-[#1D4ED8] bg-[#EFF6FF]'
+                          : 'border-black/[0.08] bg-white hover:bg-[#F5F5F7]'
+                      }`}
+                    >
+                      <img
+                        src={p.thumbnailDataUrl}
+                        alt={`Page ${p.pageIndex + 1} thumbnail`}
+                        decoding="async"
+                        className="mx-auto max-h-24 w-auto rounded-xs border border-[#E4E7EC] bg-white object-contain"
+                      />
+                      <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-[#4B5563] tabular-nums">
+                        <span>P{p.pageIndex + 1}</span>
+                        {edits > 0 && (
+                          <span className="font-semibold text-[#1D4ED8]">{edits}</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Mobile Collapsible Options Drawer (Match Style, Smart Lists, Regions, Zoom, Open File) */}
+          {showMobileOptions && (
+            <div className="mt-2 space-y-2 border-t border-[#ECEEF2] pt-2 md:hidden">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate font-medium text-[#111827]">{loadedPdf.filename}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMobileOptions(false);
+                    openAnotherInputRef.current?.click();
+                  }}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[#D0D5DD] bg-white px-2.5 text-[11px] font-medium text-[#111827]"
+                >
+                  <FileUp className="h-3 w-3" aria-hidden="true" />
+                  <span>Open File</span>
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-[#F5F5F7] px-2.5 py-1.5 text-xs min-[360px]:hidden">
+                <span className="text-[11px] font-medium text-[#4B5563]">Zoom</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Zoom out mobile menu"
+                    onClick={() => {
+                      const prev = ZOOM_LEVELS.filter((lvl) => lvl < zoom);
+                      applyAnchoredZoom(prev[prev.length - 1] ?? ZOOM_LEVELS[0]);
+                    }}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E4E7EC] bg-white text-[#374151]"
+                  >
+                    <Minus className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyAnchoredZoom(100)}
+                    className="min-w-[42px] text-center font-mono text-[11px] font-semibold text-[#111827] tabular-nums"
+                  >
+                    {zoom}%
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Zoom in mobile menu"
+                    onClick={() => {
+                      const next =
+                        ZOOM_LEVELS.find((lvl) => lvl > zoom) ?? ZOOM_LEVELS[ZOOM_LEVELS.length - 1];
+                      applyAnchoredZoom(next);
+                    }}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E4E7EC] bg-white text-[#374151]"
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={matchOriginalStyle}
+                  onClick={() => setMatchOriginalStyle((v) => !v)}
+                  className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium ${
+                    matchOriginalStyle
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'border-[#E4E7EC] bg-white text-[#4B5563]'
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Match Style</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={autoListContinuation}
+                  onClick={() => setAutoListContinuation((v) => !v)}
+                  className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium ${
+                    autoListContinuation
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'border-[#E4E7EC] bg-white text-[#4B5563]'
+                  }`}
+                >
+                  <ListOrdered className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Smart Lists</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={showRegions}
+                  onClick={() => setShowRegions((v) => !v)}
+                  className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium ${
+                    showRegions
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'border-[#E4E7EC] bg-white text-[#4B5563]'
+                  }`}
+                >
+                  {showRegions ? (
+                    <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <EyeOff className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="truncate">Regions</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Full Desktop Docs-Style Ribbon (md+) */}
+          <div className="hidden md:flex md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-2">
           {/* Row 1 (Mobile) / Left (Desktop): Undo/Redo + Core Manipulation Tools */}
           <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
             <div className="inline-flex items-center gap-0.5">
@@ -3783,98 +4145,103 @@ export function DirectPdfPageEditor({
           <div
             ref={findBarRef}
             data-testid="pdf-canvas-find-bar"
-            className="mt-2 flex flex-wrap items-center gap-2 border-t border-[#E4E7EC] pt-2"
+            className="mt-2 flex flex-col gap-2 border-t border-[#E4E7EC] pt-2 sm:flex-row sm:flex-wrap sm:items-center"
           >
-            <input
-              ref={findInputRef}
-              type="text"
-              value={findQuery}
-              onChange={(e) => {
-                setFindQuery(e.target.value);
-                setFindIndex(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && searchMatches.length > 0) {
-                  e.preventDefault();
-                  jumpToSearchMatch(e.shiftKey ? findIndex - 1 : findIndex + 1);
-                }
-              }}
-              placeholder="Find across all pages…"
-              className="h-8 w-48 rounded-lg border border-[#E4E7EC] px-2.5 text-xs text-[#111827] focus:border-[#1D4ED8] focus:outline-none"
-            />
-            <input
-              type="text"
-              value={replaceQuery}
-              onChange={(e) => setReplaceQuery(e.target.value)}
-              placeholder="Replace with…"
-              className="h-8 w-44 rounded-lg border border-[#E4E7EC] px-2.5 text-xs text-[#111827] focus:border-[#1D4ED8] focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setFindCaseSensitive((v) => !v)}
-              className={`h-8 rounded-lg border px-2 font-mono text-xs font-semibold ${
-                findCaseSensitive
-                  ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
-                  : 'border-[#E4E7EC] text-[#6B7280]'
-              }`}
-            >
-              Aa
-            </button>
-            <span className="min-w-[54px] text-center font-mono text-xs text-[#6B7280] tabular-nums">
-              {searchMatches.length > 0
-                ? `${safeFindIndex + 1} / ${searchMatches.length}`
-                : '0 / 0'}
-            </span>
-            <button
-              type="button"
-              disabled={searchMatches.length === 0}
-              onClick={() => jumpToSearchMatch(findIndex - 1)}
-              className="rounded-md border border-[#E4E7EC] p-1.5 text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-40"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={searchMatches.length === 0}
-              onClick={() => jumpToSearchMatch(findIndex + 1)}
-              className="rounded-md border border-[#E4E7EC] p-1.5 text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-40"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={searchMatches.length === 0}
-              onClick={handleReplaceCurrentMatch}
-              className="h-8 rounded-lg border border-[#E4E7EC] px-2.5 text-xs font-medium text-[#111827] hover:bg-[#F7F8FA] disabled:opacity-40"
-            >
-              Replace
-            </button>
-            <button
-              type="button"
-              disabled={searchMatches.length === 0}
-              onClick={handleReplaceAllMatches}
-              className="h-8 rounded-lg bg-[#111827] px-2.5 text-xs font-medium text-white hover:bg-[#1F2937] disabled:opacity-40"
-            >
-              Replace All
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowFindBar(false)}
-              aria-label="Close find bar"
-              className="ml-auto rounded p-1 text-[#6B7280] hover:bg-[#F3F4F6]"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="grid grid-cols-2 gap-1.5 sm:contents">
+              <input
+                ref={findInputRef}
+                type="text"
+                value={findQuery}
+                onChange={(e) => {
+                  setFindQuery(e.target.value);
+                  setFindIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchMatches.length > 0) {
+                    e.preventDefault();
+                    jumpToSearchMatch(e.shiftKey ? findIndex - 1 : findIndex + 1);
+                  }
+                }}
+                placeholder="Find across pages…"
+                className="h-8 w-full rounded-lg border border-[#E4E7EC] px-2.5 text-xs text-[#111827] focus:border-[#1D4ED8] focus:outline-none sm:w-48"
+              />
+              <input
+                type="text"
+                value={replaceQuery}
+                onChange={(e) => setReplaceQuery(e.target.value)}
+                placeholder="Replace with…"
+                className="h-8 w-full rounded-lg border border-[#E4E7EC] px-2.5 text-xs text-[#111827] focus:border-[#1D4ED8] focus:outline-none sm:w-44"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 sm:contents">
+              <button
+                type="button"
+                onClick={() => setFindCaseSensitive((v) => !v)}
+                className={`h-8 rounded-lg border px-2 font-mono text-xs font-semibold ${
+                  findCaseSensitive
+                    ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                    : 'border-[#E4E7EC] text-[#6B7280]'
+                }`}
+              >
+                Aa
+              </button>
+              <span className="min-w-[46px] text-center font-mono text-xs text-[#6B7280] tabular-nums">
+                {searchMatches.length > 0
+                  ? `${safeFindIndex + 1} / ${searchMatches.length}`
+                  : '0 / 0'}
+              </span>
+              <button
+                type="button"
+                disabled={searchMatches.length === 0}
+                onClick={() => jumpToSearchMatch(findIndex - 1)}
+                className="rounded-md border border-[#E4E7EC] p-1.5 text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={searchMatches.length === 0}
+                onClick={() => jumpToSearchMatch(findIndex + 1)}
+                className="rounded-md border border-[#E4E7EC] p-1.5 text-[#374151] hover:bg-[#F7F8FA] disabled:opacity-40"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={searchMatches.length === 0}
+                onClick={handleReplaceCurrentMatch}
+                className="h-8 rounded-lg border border-[#E4E7EC] px-2.5 text-xs font-medium text-[#111827] hover:bg-[#F7F8FA] disabled:opacity-40"
+              >
+                Replace
+              </button>
+              <button
+                type="button"
+                disabled={searchMatches.length === 0}
+                onClick={handleReplaceAllMatches}
+                className="h-8 rounded-lg bg-[#111827] px-2.5 text-xs font-medium text-white hover:bg-[#1F2937] disabled:opacity-40"
+              >
+                All
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowFindBar(false)}
+                aria-label="Close find bar"
+                className="ml-auto rounded p-1 text-[#6B7280] hover:bg-[#F3F4F6]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         )}
-        {/* Contextual Formatting Bar (docked in sticky top ribbon so it never overlays page text) */}
+        {/* Contextual Formatting Bar (docked in sticky top ribbon; Delete & Restore pinned visibly on mobile) */}
         {selectedAnnotation && (
           <div
             data-testid="pdf-floating-format-bar"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-[#E4E7EC] pt-2 pb-0.5 text-xs md:flex-wrap md:overflow-visible md:pb-0"
+            className="mt-2 flex items-center gap-1.5 border-t border-[#E4E7EC] pt-2 text-xs md:flex-wrap"
           >
+            <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
             {/* Text Formatting Controls */}
             {(selectedAnnotation.type === 'replace-text' ||
               selectedAnnotation.type === 'add-text') && (
@@ -4249,52 +4616,69 @@ export function DirectPdfPageEditor({
               </div>
             )}
 
-            <div className="h-4 w-px bg-[#E4E7EC]" />
+            </div>
 
-            {/* Duplicate */}
-            {!(selectedAnnotation.type === 'image' && selectedAnnotation.deleted) && (
+            <div className="flex shrink-0 items-center gap-1 border-l border-[#E4E7EC] pl-1.5">
+              {/* Duplicate */}
+              {!(selectedAnnotation.type === 'image' && selectedAnnotation.deleted) && (
+                <button
+                  type="button"
+                  title="Duplicate (Ctrl+D)"
+                  onClick={handleDuplicateSelected}
+                  className="hidden sm:inline-flex rounded-md p-1.5 text-[#374151] hover:bg-[#F3F4F6]"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </button>
+              )}
+
+              {/* Restore Original (when editing/deleting native PDF text or media) */}
+              {(selectedAnnotation.type === 'replace-text' ||
+                (selectedAnnotation.type === 'image' &&
+                  (selectedAnnotation.originalMediaId || selectedAnnotation.maskXPt !== undefined))) && (
+                <button
+                  type="button"
+                  title="Restore original PDF element"
+                  data-testid="pdf-restore-original-btn"
+                  onClick={handleRestoreSelectedOriginal}
+                  className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-[#374151] hover:bg-[#F3F4F6] whitespace-nowrap"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Restore</span>
+                </button>
+              )}
+
+              {/* Delete (always pinned in view on mobile without scrolling) */}
               <button
                 type="button"
-                title="Duplicate (Ctrl+D)"
-                onClick={handleDuplicateSelected}
-                className="rounded-md p-1.5 text-[#374151] hover:bg-[#F3F4F6]"
+                title="Delete element (Delete key)"
+                data-testid="pdf-delete-selected-btn"
+                onClick={handleDeleteSelected}
+                className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-[#B91C1C] hover:bg-red-50 whitespace-nowrap"
               >
-                <Copy className="h-3.5 w-3.5" />
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {selectedAnnotation.type === 'replace-text' &&
+                  selectedAnnotation.text.trim().length > 0
+                    ? 'Delete Text'
+                    : 'Delete'}
+                </span>
               </button>
-            )}
 
-            {/* Restore Original (when editing/deleting native PDF text or media) */}
-            {(selectedAnnotation.type === 'replace-text' ||
-              (selectedAnnotation.type === 'image' &&
-                (selectedAnnotation.originalMediaId || selectedAnnotation.maskXPt !== undefined))) && (
+              {/* Mobile Done button to deselect & dismiss virtual keyboard */}
               <button
                 type="button"
-                title="Restore original PDF element"
-                data-testid="pdf-restore-original-btn"
-                onClick={handleRestoreSelectedOriginal}
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-[#374151] hover:bg-[#F3F4F6] whitespace-nowrap"
+                title="Finish editing selection"
+                aria-label="Done editing selection"
+                onClick={() => {
+                  blurFocusedField();
+                  selectElement(null);
+                  setIsMobileInputFocused(false);
+                }}
+                className="inline-flex h-7 items-center rounded-md bg-[#111827] px-2 text-[11px] font-semibold text-white md:hidden"
               >
-                <RotateCcw className="h-3 w-3" />
-                <span>Restore</span>
+                Done
               </button>
-            )}
-
-            {/* Delete */}
-            <button
-              type="button"
-              title="Delete element (Delete key)"
-              data-testid="pdf-delete-selected-btn"
-              onClick={handleDeleteSelected}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-[#B91C1C] hover:bg-red-50 whitespace-nowrap"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {selectedAnnotation.type === 'replace-text' &&
-                selectedAnnotation.text.trim().length > 0
-                  ? 'Delete Text'
-                  : 'Delete'}
-              </span>
-            </button>
+            </div>
           </div>
         )}
         </div>
@@ -4344,12 +4728,10 @@ export function DirectPdfPageEditor({
             : ''
         }`}
       >
-        {/* Page Thumbnail Rail (collapsed by default behind Pages toggle on mobile, always visible on desktop) */}
+        {/* Desktop Page Thumbnail Rail (lg+; mobile/tablet uses sticky-attached drawer inside top ribbon) */}
         {loadedPdf.pageCount > 1 && (
           <aside
-            className={`mac-card p-2.5 lg:sticky lg:block lg:overflow-y-auto lg:self-start ${
-              showMobilePages ? 'block' : 'hidden'
-            } ${
+            className={`mac-card hidden p-2.5 lg:sticky lg:block lg:overflow-y-auto lg:self-start ${
               isFullscreen
                 ? 'lg:top-[64px] lg:max-h-[calc(100vh-96px)]'
                 : 'lg:top-[126px] lg:max-h-[calc(100vh-192px)]'
@@ -4378,6 +4760,7 @@ export function DirectPdfPageEditor({
                       blurFocusedField();
                       setActivePageIndex(p.pageIndex);
                       selectElement(null);
+                      setShowMobilePages(false);
                       window.requestAnimationFrame(() => {
                         pageStageWrapperRefs.current[p.pageIndex]?.scrollIntoView({
                           behavior: 'smooth',
@@ -4415,13 +4798,13 @@ export function DirectPdfPageEditor({
           ref={stageViewportRef}
           data-testid="pdf-editor-viewport"
           style={{ overflowAnchor: 'none', touchAction: 'pan-x pan-y' }}
-          className={`min-w-0 rounded-xl border border-[#E4E7EC] bg-[#EEF1F5] px-1.5 pt-2 sm:px-4 sm:pt-3 ${
-            isFullscreen ? 'flex-1 min-h-0 overflow-auto pb-8' : 'overflow-x-auto pb-12'
+          className={`min-w-0 rounded-2xl border border-[#E4E7EC] bg-[#EEF1F5] px-1 pt-2 sm:px-4 sm:pt-3 ${
+            isFullscreen ? 'flex-1 min-h-0 overflow-auto pb-24 md:pb-8' : 'overflow-x-auto pb-24 md:pb-12'
           }`}
         >
           {currentPage && (
-            <div className="mx-auto mb-3 flex max-w-[920px] flex-wrap items-center justify-between gap-2 text-xs text-[#4B5563]">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="mx-auto mb-2.5 flex max-w-[920px] items-center justify-between gap-2 px-1.5 text-xs text-[#4B5563] sm:mb-3 sm:px-0">
+              <div className="hidden min-w-0 items-center gap-2 sm:flex">
                 <span className="truncate font-medium text-[#111827]">{loadedPdf.filename}</span>
                 <span className="text-[#9CA3AF]">·</span>
                 <span className="truncate text-[#6B7280]">
@@ -4446,8 +4829,30 @@ export function DirectPdfPageEditor({
                     : 'Drag across text to apply a translucent highlight.'}
                 </span>
               </div>
-              <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] tabular-nums text-[#6B7280]">
-                <span className="hidden sm:inline text-[#9CA3AF]">
+
+              {/* Compact Mobile Page + Hint (zoom stepper lives permanently in sticky top bar) */}
+              <div className="flex min-w-0 items-center gap-1.5 text-[11px] sm:hidden">
+                <span className="shrink-0 font-mono font-semibold text-[#111827] tabular-nums">
+                  Page {activePageIndex + 1}/{loadedPdf.pageCount}
+                </span>
+                <span className="text-[#9CA3AF]">·</span>
+                <span className="truncate text-[#6B7280]">
+                  {activeTool === 'select'
+                    ? 'Tap text or graphic'
+                    : activeTool === 'add-text'
+                    ? 'Tap to add text'
+                    : activeTool === 'whiteout'
+                    ? 'Drag to erase'
+                    : activeTool === 'highlight'
+                    ? 'Drag to highlight'
+                    : activeTool === 'lift'
+                    ? 'Drag to lift area'
+                    : 'Tap or drag to zoom'}
+                </span>
+              </div>
+
+              <div className="hidden shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums text-[#6B7280] sm:flex">
+                <span className="hidden md:inline text-[#9CA3AF]">
                   Ctrl+Wheel zoom · Ctrl+F find · F11 full
                 </span>
                 <span>
@@ -4487,11 +4892,17 @@ export function DirectPdfPageEditor({
             </div>
           )}
 
-          <div className="min-w-fit mx-auto flex flex-col items-center gap-6">
+          <div
+            className={`${
+              zoom > 100 ? 'min-w-fit' : 'w-full'
+            } mx-auto flex flex-col items-center gap-4 sm:gap-6`}
+          >
             {loadedPdf.pages.map((p) => {
               const isActivePage = p.pageIndex === activePageIndex;
               const baseScale = Math.min(1.45, maxPageDisplayWidth / Math.max(p.widthPt, 1));
               const pageScale = baseScale * (zoom / 100);
+              const pageWidthPx = Math.round(p.widthPt * pageScale);
+              const pageHeightPx = Math.round(p.heightPt * pageScale);
               const editCount = editCountByPage.get(p.pageIndex) ?? 0;
               return (
                 <div
@@ -4499,8 +4910,17 @@ export function DirectPdfPageEditor({
                   ref={(el) => {
                     pageStageWrapperRefs.current[p.pageIndex] = el;
                   }}
-                  style={isActivePage ? undefined : { contentVisibility: 'auto' }}
-                  className="scroll-mt-[128px] flex flex-col items-center"
+                  style={
+                    isActivePage
+                      ? { width: `${pageWidthPx}px` }
+                      : {
+                          width: `${pageWidthPx}px`,
+                          height: `${pageHeightPx}px`,
+                          contentVisibility: 'auto',
+                          containIntrinsicSize: `${pageWidthPx}px ${pageHeightPx}px`,
+                        }
+                  }
+                  className="scroll-mt-[calc(var(--app-header-h,93px)+64px)] flex flex-col items-center"
                 >
                   {!isActivePage ? (
                     <button
@@ -4509,8 +4929,8 @@ export function DirectPdfPageEditor({
                       onClick={() => activatePagePreservingViewport(p.pageIndex)}
                       title={`Click to edit Page ${p.pageIndex + 1}`}
                       style={{
-                        width: `${Math.round(p.widthPt * pageScale)}px`,
-                        height: `${Math.round(p.heightPt * pageScale)}px`,
+                        width: `${pageWidthPx}px`,
+                        height: `${pageHeightPx}px`,
                       }}
                       className="group relative block overflow-hidden border border-[#D0D5DD] bg-white shadow-[0_3px_14px_rgba(15,23,42,0.06)] transition-shadow hover:border-[#1D4ED8]/60 hover:shadow-[0_6px_22px_rgba(29,78,216,0.12)]"
                     >
@@ -4537,6 +4957,13 @@ export function DirectPdfPageEditor({
                 style={{
                   width: `${Math.round(currentPage.widthPt * ptToPx)}px`,
                   height: `${Math.round(currentPage.heightPt * ptToPx)}px`,
+                  touchAction:
+                    activeTool === 'whiteout' ||
+                    activeTool === 'highlight' ||
+                    activeTool === 'lift' ||
+                    activeTool === 'zoom-area'
+                      ? 'none'
+                      : 'pan-x pan-y',
                 }}
                 className={`relative select-none border border-[#D0D5DD] bg-white shadow-[0_6px_28px_rgba(15,23,42,0.08)] ${
                   activeTool === 'add-text'
@@ -4705,7 +5132,7 @@ export function DirectPdfPageEditor({
                         height: `${w.heightPt * ptToPx}px`,
                         backgroundColor: w.fillColor,
                       }}
-                      className={`absolute cursor-move ${
+                      className={`absolute cursor-move touch-none ${
                         activeTool !== 'select' ? 'pointer-events-none' : ''
                       } ${
                         selected
@@ -4716,7 +5143,7 @@ export function DirectPdfPageEditor({
                       {selected && (
                         <div
                           onPointerDown={(e) => startOverlayDrag(e, w, 'resize')}
-                          className="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize rounded-xs border border-white bg-[#1D4ED8]"
+                          className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-nwse-resize touch-none rounded-xs border border-white bg-[#1D4ED8]"
                         />
                       )}
                     </div>
@@ -4774,7 +5201,7 @@ export function DirectPdfPageEditor({
                             height: `${imgAnnot.heightPt * ptToPx}px`,
                             opacity: imgAnnot.opacity,
                           }}
-                          className={`absolute cursor-move ${
+                          className={`absolute cursor-move touch-none ${
                             activeTool !== 'select' ? 'pointer-events-none' : ''
                           } ${
                             selected
@@ -4792,7 +5219,7 @@ export function DirectPdfPageEditor({
                             <div
                               onPointerDown={(e) => startOverlayDrag(e, imgAnnot, 'resize')}
                               title="Drag to resize (hold Shift to unlock aspect ratio)"
-                              className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-nwse-resize rounded-xs border-2 border-white bg-[#1D4ED8] shadow-xs"
+                              className="absolute -bottom-1.5 -right-1.5 h-4 w-4 cursor-nwse-resize touch-none rounded-xs border-2 border-white bg-[#1D4ED8] shadow-xs"
                             />
                           )}
                         </div>
@@ -4816,7 +5243,7 @@ export function DirectPdfPageEditor({
                         height: `${shape.heightPt * ptToPx}px`,
                         opacity: shape.opacity,
                       }}
-                      className={`absolute cursor-move ${
+                      className={`absolute cursor-move touch-none ${
                         activeTool !== 'select' ? 'pointer-events-none' : ''
                       } ${
                         selected
@@ -4828,7 +5255,7 @@ export function DirectPdfPageEditor({
                       {selected && (
                         <div
                           onPointerDown={(e) => startOverlayDrag(e, shape, 'resize')}
-                          className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-nwse-resize rounded-xs border-2 border-white bg-[#1D4ED8] shadow-xs"
+                          className="absolute -bottom-1.5 -right-1.5 h-4 w-4 cursor-nwse-resize touch-none rounded-xs border-2 border-white bg-[#1D4ED8] shadow-xs"
                         />
                       )}
                     </div>
@@ -4850,14 +5277,14 @@ export function DirectPdfPageEditor({
                         backgroundColor: hl.color,
                         opacity: hl.opacity,
                       }}
-                      className={`absolute cursor-move mix-blend-multiply ${
+                      className={`absolute cursor-move touch-none mix-blend-multiply ${
                         activeTool !== 'select' ? 'pointer-events-none' : ''
                       } ${selected ? 'ring-2 ring-[#1D4ED8]' : 'hover:ring-1 hover:ring-[#1D4ED8]/50'}`}
                     >
                       {selected && (
                         <div
                           onPointerDown={(e) => startOverlayDrag(e, hl, 'resize')}
-                          className="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize rounded-xs border border-white bg-[#1D4ED8]"
+                          className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-nwse-resize touch-none rounded-xs border border-white bg-[#1D4ED8]"
                         />
                       )}
                     </div>
@@ -4939,7 +5366,7 @@ export function DirectPdfPageEditor({
                             <div
                               onPointerDown={(e) => startOverlayDrag(e, rep, 'move')}
                               title="Drag to reposition text"
-                              className="absolute -left-5 top-0 flex h-5 w-4 cursor-move items-center justify-center rounded-l bg-[#1D4ED8] text-white shadow-xs"
+                              className="absolute -left-5 top-0 flex h-5 w-4 cursor-move touch-none items-center justify-center rounded-l bg-[#1D4ED8] text-white shadow-xs"
                             >
                               <GripVertical className="h-3 w-3" />
                             </div>
@@ -5032,7 +5459,7 @@ export function DirectPdfPageEditor({
                             <div
                               onPointerDown={(e) => startOverlayDrag(e, rep, 'resize')}
                               title="Drag to resize text box width"
-                              className="absolute -right-1.5 top-1/2 h-3.5 w-2.5 -translate-y-1/2 cursor-ew-resize rounded-xs border border-white bg-[#1D4ED8]"
+                              className="absolute -right-1.5 top-1/2 h-4 w-3 -translate-y-1/2 cursor-ew-resize touch-none rounded-xs border border-white bg-[#1D4ED8]"
                             />
                           )}
                         </div>
@@ -5092,7 +5519,7 @@ export function DirectPdfPageEditor({
                         <div
                           onPointerDown={(e) => startOverlayDrag(e, box, 'move')}
                           title="Drag to move text box"
-                          className="absolute -left-5 top-0 flex h-5 w-4 cursor-move items-center justify-center rounded-l bg-[#1D4ED8] text-white shadow-xs"
+                          className="absolute -left-5 top-0 flex h-5 w-4 cursor-move touch-none items-center justify-center rounded-l bg-[#1D4ED8] text-white shadow-xs"
                         >
                           <GripVertical className="h-3 w-3" />
                         </div>
@@ -5185,7 +5612,7 @@ export function DirectPdfPageEditor({
                         <div
                           onPointerDown={(e) => startOverlayDrag(e, box, 'resize')}
                           title="Drag to resize text box width"
-                          className="absolute -right-1.5 top-1/2 h-3.5 w-2.5 -translate-y-1/2 cursor-ew-resize rounded-xs border border-white bg-[#1D4ED8]"
+                          className="absolute -right-1.5 top-1/2 h-4 w-3 -translate-y-1/2 cursor-ew-resize touch-none rounded-xs border border-white bg-[#1D4ED8]"
                         />
                       )}
                     </div>
@@ -5221,86 +5648,203 @@ export function DirectPdfPageEditor({
           </div>
         </div>
 
-        {/* Git-Style File Edit History Panel */}
+        {/* Git-Style File Edit History Panel (bottom-sheet overlay on < lg so it opens immediately in view on multi-page PDFs) */}
         {showHistoryPanel && gitRecord && (
-          <GitHistoryPanel
-            record={gitRecord}
-            workingAnnotations={annotations}
-            autoCommitEnabled={autoCommitEnabled}
-            isFullscreen={isFullscreen}
-            previewCommitId={previewCommitId}
-            onToggleAutoCommit={() => setAutoCommitEnabled((v) => !v)}
-            onCommit={handleManualCommit}
-            onPreviewCommit={handlePreviewCommit}
-            onCheckout={handleCheckoutCommit}
-            onResetToInitial={handleResetToInitial}
-            onClose={() => setShowHistoryPanel(false)}
-          />
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-3 backdrop-blur-[1px] sm:items-center lg:static lg:inset-auto lg:z-auto lg:block lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setShowHistoryPanel(false);
+              }
+            }}
+          >
+            <div className="max-h-[82dvh] w-full max-w-md overflow-y-auto rounded-xl lg:max-h-none lg:max-w-none lg:overflow-visible">
+              <GitHistoryPanel
+                record={gitRecord}
+                workingAnnotations={annotations}
+                autoCommitEnabled={autoCommitEnabled}
+                isFullscreen={isFullscreen}
+                previewCommitId={previewCommitId}
+                onToggleAutoCommit={() => setAutoCommitEnabled((v) => !v)}
+                onCommit={handleManualCommit}
+                onPreviewCommit={handlePreviewCommit}
+                onCheckout={handleCheckoutCommit}
+                onResetToInitial={handleResetToInitial}
+                onClose={() => setShowHistoryPanel(false)}
+              />
+            </div>
+          </div>
         )}
       </div>
 
-      {/* Sticky Bottom Floating macOS Tool Dock on Mobile (< md) */}
-      <div
-        aria-label="Mobile quick editor tools"
-        className="sticky bottom-2.5 z-40 mx-auto flex w-[calc(100%-4px)] max-w-md items-center justify-between gap-0.5 rounded-2xl border border-black/[0.1] bg-white/95 px-1.5 py-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.14)] md:hidden"
-      >
-        <button
-          type="button"
-          title="Undo"
-          aria-label="Undo"
-          disabled={isPreviewingHistory || history.past.length === 0}
-          onClick={handleUndo}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#374151] active:scale-[0.96] disabled:opacity-30"
-        >
-          <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-        {(
-          [
-            { id: 'select', label: 'Edit', icon: MousePointer2 },
-            { id: 'add-text', label: 'Text', icon: Type },
-            { id: 'whiteout', label: 'Erase', icon: Eraser },
-          ] as const
-        ).map((t) => {
-          const Icon = t.icon;
-          const active = activeTool === t.id;
-          return (
+      {/* Floating Bottom macOS Tool Dock on Mobile (< md), fixed safely above home indicator & hidden while typing */}
+      {isActive && !isMobileInputFocused && (
+        <div className="pointer-events-none fixed inset-x-3 bottom-3 z-40 flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)] md:hidden">
+          {showMobileMoreTools && (
+            <div className="pointer-events-auto w-full max-w-[390px] rounded-2xl border border-black/[0.1] bg-white/98 p-2.5 shadow-[0_12px_32px_rgba(15,23,42,0.18)]">
+              <div className="mb-2 flex items-center justify-between px-1">
+                <span className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wide">
+                  More Tools &amp; Insert
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowMobileMoreTools(false)}
+                  aria-label="Close more tools"
+                  className="rounded-lg p-1 text-[#6B7280] active:bg-[#F3F4F6]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    blurFocusedField();
+                    setActiveTool('lift');
+                    setShowMobileMoreTools(false);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-medium ${
+                    activeTool === 'lift'
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'border-black/[0.08] bg-[#F9FAFB] text-[#111827]'
+                  }`}
+                >
+                  <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Lift Area</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    blurFocusedField();
+                    setActiveTool('zoom-area');
+                    setShowMobileMoreTools(false);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-medium ${
+                    activeTool === 'zoom-area'
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'border-black/[0.08] bg-[#F9FAFB] text-[#111827]'
+                  }`}
+                >
+                  <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Zoom Box</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMobileMoreTools(false);
+                    insertImageInputRef.current?.click();
+                  }}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-black/[0.08] bg-[#F9FAFB] py-2 text-xs font-medium text-[#111827]"
+                >
+                  <ImagePlus className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
+                  <span>Image</span>
+                </button>
+              </div>
+              <div className="mt-2 border-t border-[#ECEEF2] pt-2">
+                <div className="mb-1.5 px-1 text-[10px] font-semibold text-[#6B7280] uppercase">
+                  Insert Shape / Icon
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {SHAPE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.kind}
+                      type="button"
+                      onClick={() => {
+                        handleInsertShape(opt.kind);
+                        setShowMobileMoreTools(false);
+                      }}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-black/[0.06] bg-white py-1.5 text-[11px] font-medium text-[#111827] active:bg-[#EFF6FF]"
+                    >
+                      <ShapeKindGlyph kind={opt.kind} />
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div
+            aria-label="Mobile quick editor tools"
+            className="pointer-events-auto flex w-full max-w-[390px] items-center justify-between gap-0.5 rounded-2xl border border-black/[0.1] bg-white/98 px-1.5 py-1.5 shadow-[0_10px_30px_rgba(15,23,42,0.16)]"
+          >
+            <div className="flex shrink-0 items-center">
+              <button
+                type="button"
+                title="Undo"
+                aria-label="Undo"
+                disabled={isPreviewingHistory || history.past.length === 0}
+                onClick={handleUndo}
+                className="inline-flex h-9 w-8 items-center justify-center rounded-xl text-[#374151] active:bg-[#F3F4F6] disabled:opacity-30"
+              >
+                <Undo2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                title="Redo"
+                aria-label="Redo"
+                disabled={isPreviewingHistory || history.future.length === 0}
+                onClick={handleRedo}
+                className="inline-flex h-9 w-8 items-center justify-center rounded-xl text-[#374151] active:bg-[#F3F4F6] disabled:opacity-30"
+              >
+                <Redo2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="h-5 w-px shrink-0 bg-black/[0.08]" aria-hidden="true" />
+
+            {(
+              [
+                { id: 'select', label: 'Edit', icon: MousePointer2 },
+                { id: 'add-text', label: 'Text', icon: Type },
+                { id: 'whiteout', label: 'Erase', icon: Eraser },
+                { id: 'highlight', label: 'Mark', icon: Highlighter },
+              ] as const
+            ).map((t) => {
+              const Icon = t.icon;
+              const active = activeTool === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    blurFocusedField();
+                    setActiveTool(t.id);
+                    setShowShapeMenu(false);
+                    setShowMobileMoreTools(false);
+                  }}
+                  className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-medium transition-all duration-150 active:scale-[0.96] ${
+                    active
+                      ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]'
+                      : 'text-[#4B5563]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+
             <button
-              key={t.id}
               type="button"
+              aria-label="More tools and insert"
+              aria-expanded={showMobileMoreTools}
               onClick={() => {
-                blurFocusedField();
-                setActiveTool(t.id);
-                setShowShapeMenu(false);
+                setShowMobileMoreTools((v) => !v);
+                setShowMobileOptions(false);
               }}
-              className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-2 text-[11px] font-medium transition-all duration-150 active:scale-[0.96] ${
-                active
+              className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-medium transition-all duration-150 active:scale-[0.96] ${
+                showMobileMoreTools || activeTool === 'lift' || activeTool === 'zoom-area'
                   ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]'
-                  : 'text-[#374151]'
+                  : 'text-[#4B5563]'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t.label}</span>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>More</span>
             </button>
-          );
-        })}
-        <button
-          type="button"
-          aria-label="Insert image"
-          onClick={() => insertImageInputRef.current?.click()}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#374151] active:scale-[0.96]"
-        >
-          <ImagePlus className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={() => void handleSaveEditedPdf()}
-          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-[#1D4ED8] px-2.5 text-[11px] font-semibold text-white active:scale-[0.96] disabled:opacity-50"
-        >
-          <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{isSaving ? '…' : 'Save'}</span>
-        </button>
-      </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

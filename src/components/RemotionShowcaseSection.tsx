@@ -229,32 +229,32 @@ export function RemotionShowcaseSection({
       {/* Main Player Card */}
       <div className="mac-card overflow-hidden">
         {/* Top Control Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] bg-[#F9FAFB] px-4 py-3 sm:px-6">
+        <div className="flex flex-col gap-2.5 border-b border-[#E4E7EC] bg-[#F9FAFB] px-3.5 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-3">
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="font-mono font-medium text-[#1D4ED8] tabular-nums">
               {formatTimecode(currentFrame, selectedFilm.fps)} / {selectedFilm.durationLabel}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             {/* Real PDF Source Selector */}
             <div
               role="group"
               aria-label="Real PDF comparison data source"
-              className="flex items-center gap-1 rounded-lg border border-[#E4E7EC] bg-white p-0.5"
+              className="grid w-full grid-cols-2 items-center gap-1 rounded-lg border border-[#E4E7EC] bg-white p-0.5 sm:flex sm:w-auto"
             >
               <button
                 type="button"
                 aria-pressed={compareSourceMode === 'benchmark'}
                 data-testid="video-source-benchmark"
                 onClick={() => setCompareSourceMode('benchmark')}
-                className={`min-h-[32px] rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[32px] truncate rounded-md px-2 py-1 text-[11px] font-medium transition-colors sm:px-2.5 sm:text-xs ${
                   compareSourceMode === 'benchmark'
                     ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                     : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >
-                Benchmark PDF ({DEFAULT_COMPARE_PAIR.compressedSizeLabel})
+                Benchmark ({DEFAULT_COMPARE_PAIR.compressedSizeLabel})
               </button>
               <button
                 type="button"
@@ -267,14 +267,14 @@ export function RemotionShowcaseSection({
                     onOpenWorkspace();
                   }
                 }}
-                className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex min-h-[32px] items-center justify-center gap-1 truncate rounded-md px-2 py-1 text-[11px] font-medium transition-colors sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                   compareSourceMode === 'workspace'
                     ? 'bg-[#F0FDF4] text-[#16A34A]'
                     : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >
-                <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
+                <FileCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">
                   {workspaceComparePair
                     ? `My PDF (${workspaceComparePair.compressedSizeLabel})`
                     : 'Compress Own PDF'}

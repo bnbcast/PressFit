@@ -202,8 +202,12 @@ export function PdfEditorStudioView({
         }}
       />
 
-      {/* Compact Studio Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      {/* Compact Studio Header (auto-hides on mobile once a document is open so canvas starts immediately) */}
+      <div
+        className={`flex-wrap items-center justify-between gap-2 sm:gap-3 ${
+          hasActiveCanvasDoc ? 'hidden md:flex' : 'flex'
+        }`}
+      >
         <div>
           <h1 className="font-display text-lg font-bold tracking-tight text-[#111827] sm:text-2xl">
             Edit PDF &amp; Images
@@ -231,15 +235,15 @@ export function PdfEditorStudioView({
             setIsDragOverBar(false);
           }}
           onDrop={handleBarDrop}
-          className={`rounded-xl border border-dashed px-4 py-3 transition-colors ${
+          className={`rounded-2xl border border-dashed p-3.5 transition-colors sm:px-4 sm:py-3 ${
             isDragOverBar
               ? 'border-[#1D4ED8] bg-[#EFF6FF]'
               : 'border-[#CBD5E1] bg-white'
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E4E7EC] bg-[#F9FAFB] text-[#1D4ED8]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] text-[#1D4ED8]">
                 <Upload className="h-4 w-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
@@ -252,12 +256,12 @@ export function PdfEditorStudioView({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <button
                 type="button"
                 data-testid="editor-upload-edit-pages-btn"
                 onClick={() => editPagesInputRef.current?.click()}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] whitespace-nowrap"
+                className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-colors hover:bg-[#1E40AF] whitespace-nowrap sm:min-h-[34px] sm:w-auto"
               >
                 <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Upload PDF / Image to Edit</span>

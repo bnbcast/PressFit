@@ -221,9 +221,9 @@ export function ImagesToPdfTool({ onSendToCompressor }: ImagesToPdfToolProps) {
                       setPageSize(opt.id);
                       setResult(null);
                     }}
-                    className={`min-h-[34px] rounded-md px-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`min-h-[34px] rounded-lg px-1 text-[11px] font-medium transition-all duration-150 whitespace-nowrap sm:px-2 sm:text-xs ${
                       pageSize === opt.id
-                        ? 'bg-white text-[#111827] shadow-xs'
+                        ? 'mac-segmented-pill-active font-semibold'
                         : 'text-[#4B5563] hover:text-[#111827]'
                     }`}
                   >
@@ -256,9 +256,9 @@ export function ImagesToPdfTool({ onSendToCompressor }: ImagesToPdfToolProps) {
                       setOrientation(opt.id);
                       setResult(null);
                     }}
-                    className={`min-h-[34px] rounded-md px-1.5 text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-40 ${
+                    className={`min-h-[34px] rounded-lg px-1 text-[11px] font-medium transition-all duration-150 whitespace-nowrap disabled:opacity-40 sm:px-1.5 sm:text-xs ${
                       orientation === opt.id
-                        ? 'bg-white text-[#111827] shadow-xs'
+                        ? 'mac-segmented-pill-active font-semibold'
                         : 'text-[#4B5563] hover:text-[#111827]'
                     }`}
                   >
@@ -290,9 +290,9 @@ export function ImagesToPdfTool({ onSendToCompressor }: ImagesToPdfToolProps) {
                       setMargin(opt.id);
                       setResult(null);
                     }}
-                    className={`min-h-[34px] rounded-md px-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`min-h-[34px] rounded-lg px-1 text-[11px] font-medium transition-all duration-150 whitespace-nowrap sm:px-2 sm:text-xs ${
                       margin === opt.id
-                        ? 'bg-white text-[#111827] shadow-xs'
+                        ? 'mac-segmented-pill-active font-semibold'
                         : 'text-[#4B5563] hover:text-[#111827]'
                     }`}
                   >
@@ -340,11 +340,11 @@ export function ImagesToPdfTool({ onSendToCompressor }: ImagesToPdfToolProps) {
           </div>
 
           {/* Image strip grid */}
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3.5 md:grid-cols-4">
             {images.map((img, idx) => (
               <div
                 key={img.id}
-                className="flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-3"
+                className="flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-2.5 sm:p-3"
               >
                 <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
                   <span className="truncate font-semibold text-[#111827]">
@@ -352,7 +352,7 @@ export function ImagesToPdfTool({ onSendToCompressor }: ImagesToPdfToolProps) {
                   </span>
                 </div>
 
-                <div className="my-2.5 flex h-40 items-center justify-center overflow-hidden rounded-lg border border-[#ECEEF2] bg-[#F7F8FA] p-2">
+                <div className="my-2 flex h-32 items-center justify-center overflow-hidden rounded-lg border border-[#ECEEF2] bg-[#F7F8FA] p-1.5 sm:my-2.5 sm:h-40 sm:p-2">
                   <img
                     src={img.previewUrl}
                     alt={img.name}
@@ -406,8 +406,8 @@ export function ImagesToPdfTool({ onSendToCompressor }: ImagesToPdfToolProps) {
           </div>
 
           {/* Output bar */}
-          <div className="flex flex-col gap-3 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex-1 max-w-sm">
+          <div className="flex flex-col gap-3 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3.5 sm:flex-row sm:items-end sm:justify-between sm:p-4">
+            <div className="w-full flex-1 sm:max-w-sm">
               <label
                 htmlFor="img-pdf-name"
                 className="block text-xs font-medium text-[#374151]"

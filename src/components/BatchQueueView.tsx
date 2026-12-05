@@ -504,8 +504,8 @@ export function BatchQueueView({
     >
 
       {/* Local Browser Session & Privacy Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E7EC] bg-white px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+      <div className="mac-card flex flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs sm:gap-2.5">
           <span className="inline-flex items-center gap-1.5 font-semibold text-[#111827]">
             <HardDrive className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
             <span>Browser Session</span>
@@ -514,7 +514,7 @@ export function BatchQueueView({
           <div
             role="group"
             aria-label="Local session retention duration"
-            className="inline-flex items-center gap-0.5 rounded-lg bg-[#F1F3F6] p-0.5"
+            className="mac-segmented inline-flex items-center gap-0.5 rounded-lg p-0.5"
           >
             {(
               [
@@ -533,7 +533,7 @@ export function BatchQueueView({
                   onClick={() => onChangeSessionRetention(opt.id)}
                   className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-white text-[#111827] shadow-xs'
+                      ? 'mac-segmented-pill-active font-semibold'
                       : 'text-[#4B5563] hover:text-[#111827]'
                   }`}
                 >
@@ -567,7 +567,7 @@ export function BatchQueueView({
               disabled={isSavingSession}
               onClick={handleTriggerSaveSession}
               data-testid="save-session-btn"
-              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] disabled:opacity-50 whitespace-nowrap sm:min-h-[32px] sm:flex-initial"
             >
               {isSavingSession ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -592,7 +592,7 @@ export function BatchQueueView({
               disabled={isCompressingAny || isWiping}
               onClick={() => setConfirmWipeOpen(true)}
               data-testid="delete-local-data-btn"
-              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-medium text-[#B91C1C] hover:bg-red-50 disabled:opacity-45 whitespace-nowrap"
+              className="inline-flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1 text-xs font-medium text-[#B91C1C] hover:bg-red-50 disabled:opacity-45 whitespace-nowrap sm:min-h-[32px] sm:flex-initial"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Delete All Local Data</span>
@@ -687,17 +687,20 @@ export function BatchQueueView({
             </form>
           )}
 
-          <nav aria-label="Folder filter" className="space-y-1 text-xs">
+          <nav
+            aria-label="Folder filter"
+            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs lg:block lg:space-y-1 lg:overflow-visible lg:pb-0"
+          >
             <button
               type="button"
               onClick={() => setFolderFilter('all')}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left font-medium transition-colors ${
+              className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left font-medium transition-colors lg:w-full lg:rounded-lg ${
                 folderFilter === 'all'
                   ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                  : 'text-[#374151] hover:bg-[#F7F8FA]'
+                  : 'bg-[#F9FAFB] text-[#374151] hover:bg-[#F7F8FA] lg:bg-transparent'
               }`}
             >
-              <span className="inline-flex items-center gap-2 truncate">
+              <span className="inline-flex items-center gap-1.5 truncate lg:gap-2">
                 <Files className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">All Files</span>
               </span>
@@ -709,13 +712,13 @@ export function BatchQueueView({
             <button
               type="button"
               onClick={() => setFolderFilter('unfiled')}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left font-medium transition-colors ${
+              className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left font-medium transition-colors lg:w-full lg:rounded-lg ${
                 folderFilter === 'unfiled'
                   ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                  : 'text-[#374151] hover:bg-[#F7F8FA]'
+                  : 'bg-[#F9FAFB] text-[#374151] hover:bg-[#F7F8FA] lg:bg-transparent'
               }`}
             >
-              <span className="inline-flex items-center gap-2 truncate">
+              <span className="inline-flex items-center gap-1.5 truncate lg:gap-2">
                 <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">Unfiled</span>
               </span>
@@ -724,7 +727,7 @@ export function BatchQueueView({
               </span>
             </button>
 
-            {folders.length > 0 && <div className="my-1 border-t border-[#ECEEF2]" />}
+            {folders.length > 0 && <div className="hidden my-1 border-t border-[#ECEEF2] lg:block" />}
 
             {folders.map((folder) => {
               const isSelected = folderFilter === folder.id;
@@ -763,23 +766,23 @@ export function BatchQueueView({
               return (
                 <div
                   key={folder.id}
-                  className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-1.5 transition-colors ${
+                  className={`group flex shrink-0 items-center justify-between gap-1 rounded-xl px-2.5 py-1.5 transition-colors lg:rounded-lg ${
                     isSelected
                       ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                      : 'text-[#374151] hover:bg-[#F7F8FA]'
+                      : 'bg-[#F9FAFB] text-[#374151] hover:bg-[#F7F8FA] lg:bg-transparent'
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => setFolderFilter(folder.id)}
-                    className="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left font-medium"
+                    className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left font-medium lg:gap-2"
                   >
                     {isSelected ? (
                       <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8]" aria-hidden="true" />
                     ) : (
                       <Folder className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" aria-hidden="true" />
                     )}
-                    <span className="truncate">{folder.name}</span>
+                    <span className="max-w-[120px] truncate lg:max-w-none">{folder.name}</span>
                   </button>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
@@ -790,7 +793,9 @@ export function BatchQueueView({
                         setEditingFolderId(folder.id);
                         setEditingFolderName(folder.name);
                       }}
-                      className="hidden rounded p-0.5 text-[#6B7280] hover:bg-white hover:text-[#111827] group-hover:inline-flex"
+                      className={`rounded p-0.5 text-[#6B7280] hover:bg-white hover:text-[#111827] ${
+                        isSelected ? 'inline-flex' : 'hidden group-hover:inline-flex'
+                      }`}
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
@@ -799,7 +804,9 @@ export function BatchQueueView({
                       title="Delete folder (files move to Unfiled)"
                       aria-label={`Delete folder ${folder.name}`}
                       onClick={() => onDeleteFolder(folder.id)}
-                      className="hidden rounded p-0.5 text-[#6B7280] hover:bg-white hover:text-[#DC2626] group-hover:inline-flex"
+                      className={`rounded p-0.5 text-[#6B7280] hover:bg-white hover:text-[#DC2626] ${
+                        isSelected ? 'inline-flex' : 'hidden group-hover:inline-flex'
+                      }`}
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -812,7 +819,7 @@ export function BatchQueueView({
             })}
           </nav>
 
-          <div className="border-t border-[#ECEEF2] pt-2.5">
+          <div className="hidden border-t border-[#ECEEF2] pt-2.5 lg:block">
             <button
               type="button"
               onClick={openCreateFolderForm}
@@ -832,7 +839,7 @@ export function BatchQueueView({
           }`}
         >
           {/* Header & Primary Batch Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#ECEEF2] px-5 py-4">
+          <div className="flex flex-col gap-3 border-b border-[#ECEEF2] px-3.5 py-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
             <div>
               <h1 className="font-display text-lg font-bold text-[#111827]">
                 {folderFilter === 'all'
@@ -995,9 +1002,9 @@ export function BatchQueueView({
           ) : (
             <>
               {/* Search + Status + Sort + Bulk Selection Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEEF2] bg-[#F9FAFB] px-5 py-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative w-56 sm:w-64">
+              <div className="flex flex-col gap-2.5 border-b border-[#ECEEF2] bg-[#F9FAFB] px-3.5 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                  <div className="relative w-full sm:w-64">
                     <Search
                       className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]"
                       aria-hidden="true"
@@ -1008,7 +1015,7 @@ export function BatchQueueView({
                       onChange={(e) => setSearchQuery(e.target.value)}
                       aria-label="Filter files by filename"
                       placeholder="Filter by filename…"
-                      className="min-h-[32px] w-full rounded-lg border border-[#D0D5DD] bg-white py-1 pr-3 pl-8 text-xs text-[#111827] focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      className="min-h-[34px] w-full rounded-lg border border-[#D0D5DD] bg-white py-1 pr-3 pl-8 text-xs text-[#111827] focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-100 sm:min-h-[32px]"
                     />
                   </div>
 
@@ -1016,7 +1023,7 @@ export function BatchQueueView({
                     aria-label="Sort files"
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as SortOption)}
-                    className="h-[32px] rounded-lg border border-[#D0D5DD] bg-white px-2.5 text-xs font-medium text-[#374151] focus:border-[#1D4ED8] focus:outline-none"
+                    className="h-[34px] w-full rounded-lg border border-[#D0D5DD] bg-white px-2.5 text-xs font-medium text-[#374151] focus:border-[#1D4ED8] focus:outline-none sm:h-[32px] sm:w-auto"
                   >
                     <option value="last-updated">Sort: Last Changed</option>
                     <option value="newest">Sort: Uploaded (Newest)</option>
@@ -1030,7 +1037,7 @@ export function BatchQueueView({
                 <div
                   role="group"
                   aria-label="Filter queue by status"
-                  className="flex items-center gap-1 rounded-lg bg-[#ECEEF2] p-0.5"
+                  className="mac-segmented grid w-full grid-cols-3 items-center gap-1 rounded-xl p-0.5 sm:flex sm:w-auto sm:rounded-lg"
                 >
                   {(
                     [
@@ -1044,9 +1051,9 @@ export function BatchQueueView({
                       type="button"
                       onClick={() => setStatusFilter(tab.id)}
                       aria-pressed={statusFilter === tab.id}
-                      className={`min-h-[28px] rounded-md px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      className={`min-h-[30px] rounded-lg px-2.5 text-xs font-medium transition-colors whitespace-nowrap sm:min-h-[28px] sm:rounded-md ${
                         statusFilter === tab.id
-                          ? 'bg-white text-[#111827] shadow-xs'
+                          ? 'mac-segmented-pill-active font-semibold'
                           : 'text-[#4B5563] hover:text-[#111827]'
                       }`}
                     >
@@ -1075,7 +1082,7 @@ export function BatchQueueView({
                         aria-label="Move selected files to folder"
                         value={bulkMoveTarget}
                         onChange={(e) => setBulkMoveTarget(e.target.value)}
-                        className="h-7 rounded-md border border-[#BFDBFE] bg-white px-2 text-xs text-[#111827]"
+                        className="h-7 max-w-[160px] min-w-0 rounded-md border border-[#BFDBFE] bg-white px-2 text-xs text-[#111827]"
                       >
                         <option value="">Unfiled</option>
                         {folders.map((f) => (
@@ -1132,8 +1139,220 @@ export function BatchQueueView({
                 </div>
               )}
 
-              {/* High-Density Files & Folders Grid */}
-              <div className="overflow-x-auto">
+              {/* Mobile File Card List (< md) — zero horizontal table scrolling */}
+              <div className="divide-y divide-[#ECEEF2] md:hidden">
+                {filteredItems.map((item) => {
+                  const reduction = item.result
+                    ? calculateReductionPercent(item.originalSize, item.result.byteLength)
+                    : null;
+                  const isActive = item.id === activeId;
+                  const isChecked = selectedIds.includes(item.id);
+                  const validFolderId =
+                    item.folderId && folderNameMap.has(item.folderId)
+                      ? item.folderId
+                      : '';
+                  const isRenamingThis = editingFileId === item.id;
+                  const uploadedFmt = formatTimestamp(item.addedAt);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`space-y-2.5 p-3.5 ${isActive ? 'bg-blue-50/40' : ''}`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleSelectOne(item.id)}
+                          aria-label={`Select ${item.name}`}
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#D0D5DD] accent-[#1D4ED8]"
+                        />
+                        <div className="min-w-0 flex-1">
+                          {isRenamingThis ? (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                handleCommitRenameFile();
+                              }}
+                            >
+                              <input
+                                type="text"
+                                autoFocus
+                                value={editingFileName}
+                                onChange={(e) => setEditingFileName(e.target.value)}
+                                onBlur={handleCommitRenameFile}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Escape') {
+                                    setEditingFileId(null);
+                                    setEditingFileName('');
+                                  }
+                                }}
+                                aria-label="Rename document"
+                                className="h-8 w-full rounded-lg border border-[#1D4ED8] bg-white px-2 text-xs text-[#111827] focus:outline-none"
+                              />
+                            </form>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="truncate text-sm font-semibold text-[#111827]"
+                                title={item.name}
+                              >
+                                {item.name}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Rename ${item.name}`}
+                                onClick={() => {
+                                  setEditingFileId(item.id);
+                                  setEditingFileName(item.name);
+                                }}
+                                className="shrink-0 rounded p-1 text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#111827]"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            </div>
+                          )}
+
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-[#4B5563] tabular-nums">
+                            <span>{item.pageCount}p</span>
+                            <span>·</span>
+                            <span>{formatBytes(item.originalSize)}</span>
+                            {item.result && (
+                              <span
+                                className={`font-semibold ${
+                                  item.result.hitTarget ? 'text-[#16A34A]' : 'text-[#D97706]'
+                                }`}
+                              >
+                                → {formatBytes(item.result.byteLength)}
+                                {reduction !== null ? ` (-${reduction.toFixed(0)}%)` : ''}
+                              </span>
+                            )}
+                            {uploadedFmt && (
+                              <span className="text-[#9CA3AF]">· {uploadedFmt.short}</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-[11px] font-medium">
+                          {item.status === 'compressing' ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF6FF] px-2 py-0.5 font-mono text-[#1D4ED8] tabular-nums">
+                              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                              {Math.max(
+                                4,
+                                clampProgressPercent(
+                                  item.progressState?.ratio ?? item.progressRatio
+                                )
+                              )}
+                              %
+                            </span>
+                          ) : item.status === 'done' && item.result ? (
+                            item.result.hitTarget ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#F0FDF4] px-2 py-0.5 text-[#15803D]">
+                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                Fits
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[#B45309]">
+                                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                Floor
+                              </span>
+                            )
+                          ) : item.status === 'error' ? (
+                            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[#DC2626]">
+                              Failed
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[#6B7280]">
+                              Ready
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {folders.length > 0 && (
+                        <div className="flex items-center gap-2 pl-6">
+                          <span className="text-[11px] text-[#6B7280]">Folder:</span>
+                          <select
+                            aria-label={`Folder for ${item.name}`}
+                            value={validFolderId}
+                            onChange={(e) =>
+                              onMoveItemsToFolder([item.id], e.target.value || null)
+                            }
+                            className="h-7 min-w-0 max-w-full flex-1 rounded-lg border border-[#E4E7EC] bg-white px-2 text-[11px] text-[#374151] focus:border-[#1D4ED8] focus:outline-none"
+                          >
+                            <option value="">Unfiled</option>
+                            {folders.map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-1.5 pl-6">
+                        <button
+                          type="button"
+                          onClick={() => onInspectItem(item.id)}
+                          className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-xl border border-[#E4E7EC] bg-white px-2 text-xs font-medium text-[#374151] active:bg-[#F3F4F6] whitespace-nowrap"
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Inspect</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenInEditor(item)}
+                          className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-2 text-xs font-semibold text-[#1D4ED8] active:bg-[#DBEAFE] whitespace-nowrap"
+                        >
+                          <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            item.result
+                              ? onDownloadItem(item)
+                              : onDownloadOriginalItem(item)
+                          }
+                          className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-xl bg-[#111827] px-2 text-xs font-semibold text-white active:bg-[#1F2937] whitespace-nowrap"
+                        >
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{item.result ? 'Save' : 'PDF'}</span>
+                        </button>
+                        {(item.result || item.status === 'error') &&
+                          item.status !== 'compressing' && (
+                            <button
+                              type="button"
+                              disabled={isCompressingAny}
+                              onClick={() => onRestoreOriginal(item.id)}
+                              aria-label={`Restore original ${item.name}`}
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-[#B45309] disabled:opacity-45"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        <button
+                          type="button"
+                          onClick={() => onRemoveItem(item.id)}
+                          aria-label={`Remove ${item.name}`}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E4E7EC] bg-white text-[#6B7280] hover:text-[#DC2626]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {filteredItems.length === 0 && (
+                  <div className="py-8 text-center text-xs text-[#6B7280]">
+                    No files match the current folder or filter.
+                  </div>
+                )}
+              </div>
+
+              {/* High-Density Desktop Files & Folders Table (md+) */}
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#E4E7EC] bg-white text-[#6B7280]">

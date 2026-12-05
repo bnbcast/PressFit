@@ -151,12 +151,14 @@ function ComparePageCard({
   if (viewMode === 'split') {
     return (
       <div className="mx-auto flex flex-col items-center gap-3">
-        <div className="flex w-full max-w-[660px] items-center justify-between text-xs text-[#4B5563]">
+        <div className="flex w-full max-w-[660px] flex-wrap items-center justify-between gap-1 text-[11px] text-[#4B5563] sm:text-xs">
           <span>
             Page {pageIdx + 1}
-            {pageCount > 1 ? ` / ${pageCount}` : ''} · Left: Original ({formatBytes(item.originalSize)})
+            {pageCount > 1 ? ` / ${pageCount}` : ''} · Original ({formatBytes(item.originalSize)})
           </span>
-          <span>Right: Compressed ({formatBytes(item.result!.byteLength)})</span>
+          <span className="font-mono text-[#16A34A] tabular-nums">
+            Compressed ({formatBytes(item.result!.byteLength)})
+          </span>
         </div>
 
         <div
@@ -165,6 +167,7 @@ function ComparePageCard({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          style={{ touchAction: 'none' }}
           className={`relative ${imageWidthClass} cursor-ew-resize select-none overflow-hidden rounded-md border border-[#D0D5DD] bg-white shadow-xs`}
         >
           <img
@@ -471,15 +474,15 @@ export function CompareInspector({
   return (
     <section aria-label="Document preview and size metrics" className="flex flex-col gap-4">
       {/* Top File Header & Summary Metric Strip */}
-      <div className="rounded-xl border border-[#E4E7EC] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEEF2] px-5 py-3.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+      <div className="mac-card overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-[#ECEEF2] px-3.5 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5 sm:py-3.5">
+          <div className="flex min-w-0 items-center gap-2">
             <FileText className="h-4 w-4 shrink-0 text-[#4B5563]" aria-hidden="true" />
-            <h1 className="truncate font-display text-base font-semibold text-[#111827]">
+            <h1 className="min-w-0 flex-1 truncate font-display text-sm font-semibold text-[#111827] sm:text-base">
               {item.name}
             </h1>
-            <span className="hidden text-xs text-[#6B7280] sm:inline">
-              · {item.pageCount} {item.pageCount === 1 ? 'page' : 'pages'}
+            <span className="shrink-0 font-mono text-[11px] text-[#6B7280] tabular-nums sm:text-xs">
+              {item.pageCount}p
             </span>
             {(item.lastCompressedAt || item.addedAt) && (
               <span
@@ -510,10 +513,10 @@ export function CompareInspector({
                 onClick={() => onRestoreOriginal(item.id)}
                 title="Revert back to the untouched original PDF"
                 aria-label={`Restore original ${item.name}`}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-[#B45309] transition-colors hover:bg-amber-100 disabled:opacity-45 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-[#B45309] transition-colors hover:bg-amber-100 disabled:opacity-45 whitespace-nowrap sm:min-h-[38px] sm:flex-initial focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Restore Original</span>
+                <span>Restore</span>
               </button>
             )}
 
@@ -521,7 +524,7 @@ export function CompareInspector({
               type="button"
               onClick={() => onRemove(item.id)}
               aria-label={`Remove ${item.name}`}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-medium text-[#4B5563] transition-colors hover:border-[#D0D5DD] hover:text-[#DC2626] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+              className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-medium text-[#4B5563] transition-colors hover:border-[#D0D5DD] hover:text-[#DC2626] whitespace-nowrap sm:min-h-[38px] sm:flex-initial focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Remove</span>
@@ -538,7 +541,7 @@ export function CompareInspector({
                   ? `Compress to ${targetLabel} first to unlock download`
                   : `Download compressed PDF (${formatBytes(item.result.byteLength)})`
               }
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#111827] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1F2937] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+              className="inline-flex min-h-[36px] flex-[2] items-center justify-center gap-1.5 rounded-xl bg-[#111827] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1F2937] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap sm:min-h-[38px] sm:flex-initial focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
             >
               {isCompressing ? (
                 <>
@@ -555,23 +558,23 @@ export function CompareInspector({
           </div>
         </div>
 
-        {/* Quantitative Metrics Strip (tabular numerals, flat hairline dividers) */}
+        {/* Quantitative Metrics Strip (tabular numerals, crisp 2x2 / 4x1 grid) */}
         <div
           data-testid="metrics-strip"
-          className="grid grid-cols-2 divide-y divide-[#ECEEF2] sm:grid-cols-4 sm:divide-x sm:divide-y-0"
+          className="grid grid-cols-2 gap-px bg-[#ECEEF2] sm:grid-cols-4"
         >
-          <div className="px-5 py-3.5">
-            <div className="text-xs text-[#6B7280]">Original size</div>
-            <div className="mt-1 font-mono text-lg font-semibold text-[#111827] tabular-nums">
+          <div className="bg-white px-3.5 py-2.5 sm:px-5 sm:py-3.5">
+            <div className="text-[11px] text-[#6B7280] sm:text-xs">Original size</div>
+            <div className="mt-0.5 font-mono text-base font-semibold text-[#111827] tabular-nums sm:mt-1 sm:text-lg">
               {formatBytes(item.originalSize)}
             </div>
           </div>
 
-          <div className="px-5 py-3.5">
-            <div className="text-xs text-[#6B7280]">Output size</div>
+          <div className="bg-white px-3.5 py-2.5 sm:px-5 sm:py-3.5">
+            <div className="text-[11px] text-[#6B7280] sm:text-xs">Output size</div>
             <div
               data-testid="output-size-value"
-              className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
+              className={`mt-0.5 font-mono text-base font-semibold tabular-nums sm:mt-1 sm:text-lg ${
                 isCompressing
                   ? 'text-[#1D4ED8]'
                   : item.result
@@ -589,16 +592,16 @@ export function CompareInspector({
             </div>
           </div>
 
-          <div className="px-5 py-3.5">
-            <div className="text-xs text-[#6B7280]">Size reduction</div>
-            <div className="mt-1 font-mono text-lg font-semibold text-[#111827] tabular-nums">
+          <div className="bg-white px-3.5 py-2.5 sm:px-5 sm:py-3.5">
+            <div className="text-[11px] text-[#6B7280] sm:text-xs">Size reduction</div>
+            <div className="mt-0.5 font-mono text-base font-semibold text-[#111827] tabular-nums sm:mt-1 sm:text-lg">
               {!isCompressing && item.result ? `-${reductionPct.toFixed(1)}%` : '—'}
             </div>
           </div>
 
-          <div className="px-5 py-3.5">
-            <div className="text-xs text-[#6B7280]">Fit status</div>
-            <div className="mt-1 flex items-center gap-1.5 text-sm font-medium">
+          <div className="bg-white px-3.5 py-2.5 sm:px-5 sm:py-3.5">
+            <div className="text-[11px] text-[#6B7280] sm:text-xs">Fit status</div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs font-medium sm:mt-1 sm:text-sm">
               {isCompressing ? (
                 <>
                   <Loader2
@@ -689,20 +692,20 @@ export function CompareInspector({
       />
 
       {/* Visual Legibility Inspector */}
-      <div className="rounded-xl border border-[#E4E7EC] bg-white">
-        {/* Inspector Toolbar (sticky under TopBar for long document scrolling) */}
-        <div className="sticky top-[64px] z-20 flex flex-wrap items-center justify-between gap-3 rounded-t-xl border-b border-[#ECEEF2] bg-white px-4 py-2.5">
+      <div className="mac-card overflow-hidden">
+        {/* Inspector Toolbar (sticky on desktop so it never collides with mobile sticky compress bar) */}
+        <div className="flex flex-col gap-2.5 border-b border-[#ECEEF2] bg-white px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-4 lg:sticky lg:top-[64px] lg:z-20 lg:rounded-t-2xl">
           {/* View Mode Switcher */}
           <div
             role="group"
             aria-label="Comparison view mode"
-            className="flex items-center gap-1 rounded-lg bg-[#F1F3F6] p-1"
+            className="mac-segmented grid w-full grid-cols-3 items-center gap-0.5 rounded-xl p-0.5 sm:flex sm:w-auto sm:gap-1 sm:p-1"
           >
             {(
               [
-                { id: 'split', label: 'Split Compare' },
-                { id: 'side-by-side', label: 'Side by Side' },
-                { id: 'output', label: 'Output Only' },
+                { id: 'split', label: 'Split Compare', short: 'Split' },
+                { id: 'side-by-side', label: 'Side by Side', short: 'Side by Side' },
+                { id: 'output', label: 'Output Only', short: 'Output' },
               ] as const
             ).map((mode) => {
               const active = viewMode === mode.id;
@@ -713,13 +716,14 @@ export function CompareInspector({
                   disabled={!hasResult && mode.id !== 'split'}
                   onClick={() => setViewMode(mode.id)}
                   aria-pressed={active}
-                  className={`min-h-[32px] rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                  className={`min-h-[30px] rounded-lg px-2 py-1 text-center text-[11px] font-medium transition-all duration-150 whitespace-nowrap disabled:opacity-45 sm:min-h-[32px] sm:px-2.5 sm:text-xs focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
                     active
-                      ? 'bg-white text-[#111827] shadow-xs'
+                      ? 'mac-segmented-pill-active font-semibold'
                       : 'text-[#4B5563] hover:text-[#111827]'
                   }`}
                 >
-                  {mode.label}
+                  <span className="sm:hidden">{mode.short}</span>
+                  <span className="hidden sm:inline">{mode.label}</span>
                 </button>
               );
             })}
@@ -825,9 +829,13 @@ export function CompareInspector({
         {/* Full-Height Viewport Canvas Area (no inner vertical scroll trap; main web scrollbar scrolls down all pages) */}
         <div
           data-testid="compare-inspector-viewport"
-          className="overflow-x-auto rounded-b-xl bg-[#EEF0F4] p-4 sm:p-6"
+          className="overflow-x-auto rounded-b-2xl bg-[#EEF0F4] p-2.5 sm:p-6"
         >
-          <div className="space-y-8">
+          <div
+            className={`${
+              zoom === 'fit' ? 'w-full' : 'w-max min-w-full'
+            } space-y-6 sm:space-y-8`}
+          >
             {renderedPageIndices.map((idx) => (
               <div
                 key={idx}
@@ -835,7 +843,7 @@ export function CompareInspector({
                 ref={(el) => {
                   pageCardRefs.current[idx] = el;
                 }}
-                className="scroll-mt-[132px]"
+                className="scroll-mt-[calc(var(--app-header-h,93px)+104px)] lg:scroll-mt-[132px]"
               >
                 <ComparePageCard
                   pageIdx={idx}

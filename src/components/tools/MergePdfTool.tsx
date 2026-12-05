@@ -222,8 +222,8 @@ export function MergePdfTool({
       ) : (
         <div className="space-y-4">
           {/* Action toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+            <div className="flex min-w-0 w-full flex-wrap items-center gap-2 sm:w-auto">
               <input
                 ref={addMoreInputRef}
                 type="file"
@@ -239,7 +239,7 @@ export function MergePdfTool({
               <button
                 type="button"
                 onClick={() => addMoreInputRef.current?.click()}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs font-medium text-[#111827] hover:bg-[#F3F4F6] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs font-medium text-[#111827] hover:bg-[#F3F4F6] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add more PDFs</span>
@@ -254,7 +254,7 @@ export function MergePdfTool({
                     if (found) addSessionItem(found);
                     e.target.value = '';
                   }}
-                  className="min-h-[36px] rounded-lg border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs text-[#374151] focus:border-[#1D4ED8] focus:outline-none"
+                  className="min-h-[36px] w-full max-w-full min-w-0 truncate rounded-lg border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs text-[#374151] focus:border-[#1D4ED8] focus:outline-none sm:w-auto sm:max-w-[260px]"
                 >
                   <option value="" disabled>
                     + Add from session…
@@ -311,15 +311,15 @@ export function MergePdfTool({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="w-40">
+                  <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
                       <input
                         type="text"
                         value={item.pageRange}
                         onChange={(e) => updateRange(item.id, e.target.value)}
                         aria-label={`Page subset for ${item.name}`}
                         placeholder={`All (1–${item.pageCount})`}
-                        className={`min-h-[34px] w-full rounded-md border px-2.5 py-1 font-mono text-xs tabular-nums focus:outline-none focus:ring-2 ${
+                        className={`min-h-[36px] w-full rounded-lg border px-2.5 py-1 font-mono text-xs tabular-nums focus:outline-none focus:ring-2 ${
                           validation.valid
                             ? 'border-[#D0D5DD] bg-[#F9FAFB] text-[#111827] focus:border-[#1D4ED8] focus:bg-white focus:ring-blue-100'
                             : 'border-[#DC2626] bg-red-50/40 text-[#991B1B] focus:ring-red-100'
@@ -330,13 +330,13 @@ export function MergePdfTool({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         disabled={idx === 0}
                         onClick={() => moveItem(idx, -1)}
                         aria-label={`Move ${item.name} up`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E4E7EC] bg-white text-[#4B5563] hover:bg-[#F3F4F6] disabled:opacity-35"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E4E7EC] bg-white text-[#4B5563] hover:bg-[#F3F4F6] disabled:opacity-35 sm:h-8 sm:w-8"
                       >
                         <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -345,7 +345,7 @@ export function MergePdfTool({
                         disabled={idx === files.length - 1}
                         onClick={() => moveItem(idx, 1)}
                         aria-label={`Move ${item.name} down`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E4E7EC] bg-white text-[#4B5563] hover:bg-[#F3F4F6] disabled:opacity-35"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E4E7EC] bg-white text-[#4B5563] hover:bg-[#F3F4F6] disabled:opacity-35 sm:h-8 sm:w-8"
                       >
                         <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -353,7 +353,7 @@ export function MergePdfTool({
                         type="button"
                         onClick={() => removeItem(item.id)}
                         aria-label={`Remove ${item.name}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E4E7EC] bg-white text-[#6B7280] hover:text-[#DC2626]"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E4E7EC] bg-white text-[#6B7280] hover:text-[#DC2626] sm:h-8 sm:w-8"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -365,8 +365,8 @@ export function MergePdfTool({
           </div>
 
           {/* Output name + primary Merge action */}
-          <div className="flex flex-col gap-3 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex-1 max-w-sm">
+          <div className="flex flex-col gap-3 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3.5 sm:flex-row sm:items-end sm:justify-between sm:p-4">
+            <div className="w-full flex-1 sm:max-w-sm">
               <label
                 htmlFor="merge-output-name"
                 className="block text-xs font-medium text-[#374151]"

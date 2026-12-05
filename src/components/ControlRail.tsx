@@ -18,6 +18,7 @@ interface ControlRailProps {
   isCompressingAny: boolean;
   onCompressActive: () => void;
   onCompressAll: () => void;
+  onCloseMobile?: () => void;
 }
 
 const COLOR_MODES: Array<{ id: ScanColorMode; label: string; hint: string }> = [
@@ -57,6 +58,7 @@ export function ControlRail({
   isCompressingAny,
   onCompressActive,
   onCompressAll,
+  onCloseMobile,
 }: ControlRailProps) {
   const [showPasses, setShowPasses] = useState(false);
 
@@ -80,7 +82,7 @@ export function ControlRail({
   return (
     <aside
       aria-label="Compression controls"
-      className="mac-card order-2 flex flex-col gap-5 p-4 sm:gap-6 sm:p-5 lg:order-1 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:self-start"
+      className="mac-card flex flex-col gap-5 p-4 sm:gap-6 sm:p-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:self-start"
     >
       <div className="flex items-center justify-between border-b border-black/[0.07] pb-3.5 sm:pb-4">
         <div className="flex items-center gap-2">
@@ -89,11 +91,22 @@ export function ControlRail({
             Target Size Settings
           </h2>
         </div>
-        {activeItem && (
-          <span className="font-mono text-xs text-[#6B7280] tabular-nums">
-            {activeItem.pageCount} {activeItem.pageCount === 1 ? 'page' : 'pages'}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {activeItem && (
+            <span className="font-mono text-xs text-[#6B7280] tabular-nums">
+              {activeItem.pageCount} {activeItem.pageCount === 1 ? 'page' : 'pages'}
+            </span>
+          )}
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              className="rounded-lg border border-black/[0.08] bg-[#F5F5F7] px-2.5 py-1 text-xs font-semibold text-[#111827] lg:hidden"
+            >
+              Done
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Section 1: Exact Target File Size */}
@@ -114,7 +127,7 @@ export function ControlRail({
         <div
           role="group"
           aria-label="Quick target sizes"
-          className="mac-segmented grid grid-cols-3 gap-1 rounded-xl p-1 sm:grid-cols-5"
+          className="mac-segmented grid grid-cols-5 gap-0.5 rounded-xl p-1 sm:gap-1"
         >
           {QUICK_SIZE_TARGETS.map((preset) => {
             const selected =
@@ -126,7 +139,7 @@ export function ControlRail({
                 type="button"
                 onClick={() => handleQuickTarget(preset.value, preset.unit)}
                 aria-pressed={selected}
-                className={`min-h-[34px] rounded-lg px-1 py-1.5 font-mono text-[11px] font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1D4ED8] ${
+                className={`min-h-[34px] rounded-lg px-0.5 py-1.5 font-mono text-[10px] font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap min-[360px]:px-1 min-[360px]:text-[11px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1D4ED8] ${
                   selected
                     ? 'mac-segmented-pill-active font-semibold'
                     : 'text-[#4B5563] hover:text-[#111827]'

@@ -5,10 +5,10 @@ interface GuideViewProps {
 export function GuideView({ onReturnToWorkspace }: GuideViewProps) {
   return (
     <section aria-label="How exact target-size PDF compression works" className="space-y-6">
-      <div className="mac-card p-5 sm:p-8">
-        <div className="max-w-3xl space-y-6">
+      <div className="mac-card p-4 sm:p-8">
+        <div className="max-w-3xl space-y-5 sm:space-y-6">
           <div className="space-y-2">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-[#111827] text-balance">
+            <h1 className="font-display text-xl font-bold tracking-tight text-[#111827] text-balance sm:text-2xl">
               How PressDocumentFit hits exact KB limits without destroying legibility
             </h1>
             <p className="text-sm leading-relaxed text-[#4B5563]">

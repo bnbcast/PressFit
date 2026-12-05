@@ -237,42 +237,45 @@ export function PageOrganizerTool({
       {source && cards.length > 0 && (
         <div className="space-y-4">
           {/* Bulk toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] px-4 py-3">
-            <div className="font-mono text-xs text-[#374151] tabular-nums">
-              <span className="font-semibold text-[#111827]">{source.name}</span> · Keeping{' '}
-              <span className="font-semibold text-[#1D4ED8]">{keptCards.length}</span> of{' '}
-              {cards.length} {cards.length === 1 ? 'page' : 'pages'} ·{' '}
+          <div className="flex flex-col gap-3 rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-4 sm:py-3">
+            <div className="min-w-0 font-mono text-xs text-[#374151] tabular-nums">
+              <span className="truncate font-semibold text-[#111827]">{source.name}</span> · Keeping{' '}
+              <span className="font-semibold text-[#1D4ED8]">{keptCards.length}</span>/{cards.length}p ·{' '}
               {formatBytes(source.bytes.byteLength)}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => rotateAllKept(-90)}
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-[#D0D5DD] bg-white px-2.5 text-xs font-medium text-[#374151] hover:bg-[#F3F4F6] whitespace-nowrap"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Rotate all left</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => rotateAllKept(90)}
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-[#D0D5DD] bg-white px-2.5 text-xs font-medium text-[#374151] hover:bg-[#F3F4F6] whitespace-nowrap"
-              >
-                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Rotate all right</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCards(initialCards);
-                  setResult(null);
-                }}
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-[#E4E7EC] bg-white px-2.5 text-xs font-medium text-[#4B5563] hover:text-[#111827] whitespace-nowrap"
-              >
-                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reset</span>
-              </button>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="grid grid-cols-3 gap-1.5 sm:contents">
+                <button
+                  type="button"
+                  onClick={() => rotateAllKept(-90)}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#D0D5DD] bg-white px-2 text-[11px] font-medium text-[#374151] hover:bg-[#F3F4F6] whitespace-nowrap sm:px-2.5 sm:text-xs"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="sm:hidden">Left</span>
+                  <span className="hidden sm:inline">Rotate all left</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => rotateAllKept(90)}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#D0D5DD] bg-white px-2 text-[11px] font-medium text-[#374151] hover:bg-[#F3F4F6] whitespace-nowrap sm:px-2.5 sm:text-xs"
+                >
+                  <RotateCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="sm:hidden">Right</span>
+                  <span className="hidden sm:inline">Rotate all right</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCards(initialCards);
+                    setResult(null);
+                  }}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#E4E7EC] bg-white px-2 text-[11px] font-medium text-[#4B5563] hover:text-[#111827] whitespace-nowrap sm:px-2.5 sm:text-xs"
+                >
+                  <Undo2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              </div>
               <button
                 type="button"
                 disabled={keptCards.length === 0 || Boolean(progress)}
@@ -298,29 +301,29 @@ export function PageOrganizerTool({
           )}
 
           {/* Visual page thumbnail grid */}
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3.5 md:grid-cols-4">
             {cards.map((card, idx) => (
               <div
                 key={card.instanceId}
-                className={`flex flex-col justify-between rounded-xl border p-3 transition-colors ${
+                className={`flex flex-col justify-between rounded-xl border p-2.5 transition-colors sm:p-3 ${
                   card.deleted
                     ? 'border-red-200 bg-red-50/40 opacity-65'
                     : 'border-[#E4E7EC] bg-white'
                 }`}
               >
                 <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
-                  <span className="font-semibold text-[#111827]">
+                  <span className="truncate font-semibold text-[#111827]">
                     #{idx + 1}{' '}
                     <span className="font-normal text-[#6B7280]">
-                      (orig p.{card.originalPageNumber})
+                      (p.{card.originalPageNumber})
                     </span>
                   </span>
                   {card.rotationDeg !== 0 && (
-                    <span className="text-[#1D4ED8]">{card.rotationDeg}°</span>
+                    <span className="shrink-0 text-[#1D4ED8]">{card.rotationDeg}°</span>
                   )}
                 </div>
 
-                <div className="my-2.5 flex h-44 items-center justify-center overflow-hidden rounded-lg border border-[#ECEEF2] bg-[#F7F8FA] p-2">
+                <div className="my-2 flex h-32 items-center justify-center overflow-hidden rounded-lg border border-[#ECEEF2] bg-[#F7F8FA] p-1.5 sm:my-2.5 sm:h-44 sm:p-2">
                   <img
                     src={card.thumbnailUrl}
                     alt={`Page ${card.originalPageNumber}`}
@@ -329,7 +332,7 @@ export function PageOrganizerTool({
                   />
                 </div>
 
-                <div className="flex items-center justify-between gap-1 border-t border-[#ECEEF2] pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-1 border-t border-[#ECEEF2] pt-2">
                   <div className="flex items-center gap-0.5">
                     <button
                       type="button"
