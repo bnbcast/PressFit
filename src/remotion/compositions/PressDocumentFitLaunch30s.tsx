@@ -655,6 +655,9 @@ export const PressDocumentFitLaunch30s: React.FC<PressDocumentFitVideoProps> = (
     <AbsoluteFill>
       <Audio
         src={resolveMediaSrc('remotion-assets/bgm-launch-30s.mp3')}
+        pauseWhenBuffering={false}
+        acceptableTimeShiftInSeconds={2.5}
+        loop
         volume={(f) =>
           interpolate(
             f,

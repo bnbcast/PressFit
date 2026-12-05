@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FilePenLine, FileText, Upload } from 'lucide-react';
 import type { FileEditHistoryRecord } from '../types/editor';
 import type { PdfQueueItem, SessionRetention } from '../types/pdf';
-import { formatBytes } from '../utils/formatters';
+import {
+  formatBytes,
+  isAllowedUploadImageFile,
+  MAX_UPLOAD_FILE_BYTES,
+} from '../utils/formatters';
 import { convertImageFileToPdfBytes } from '../utils/pdfEditorRender';
 import type { PersistedEditorDraft, SessionMeta } from '../utils/sessionStorage';
 import { DirectPdfPageEditor } from './editor/DirectPdfPageEditor';
@@ -107,12 +111,12 @@ export function PdfEditorStudioView({
     for (const file of incoming) {
       const lower = file.name.toLowerCase();
       const looksPdf = file.type === 'application/pdf' || lower.endsWith('.pdf');
-      const looksImage =
-        file.type.startsWith('image/') ||
-        lower.endsWith('.png') ||
-        lower.endsWith('.jpg') ||
-        lower.endsWith('.jpeg') ||
-        lower.endsWith('.webp');
+      const looksImage = isAllowedUploadImageFile(file);
+
+      if (file.size > MAX_UPLOAD_FILE_BYTES) {
+        rejected.push(`${file.name} (exceeds 150 MB limit)`);
+        continue;
+      }
 
       if (looksPdf) {
         const bytes = new Uint8Array(await file.arrayBuffer());

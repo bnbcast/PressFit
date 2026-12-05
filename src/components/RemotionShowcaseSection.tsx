@@ -2,11 +2,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject
 import { Player, type PlayerRef } from '@remotion/player';
 import {
   Check,
-  Download,
   FileCheck2,
   Film,
   Share2,
-  Subtitles,
 } from 'lucide-react';
 import { PressDocumentFitLaunch30s } from '../remotion/compositions/PressDocumentFitLaunch30s';
 import { PressDocumentFitWalkthrough90s } from '../remotion/compositions/PressDocumentFitWalkthrough90s';
@@ -25,6 +23,7 @@ import {
 interface RemotionShowcaseSectionProps {
   workspaceComparePair: RealPdfComparePair | null;
   onOpenWorkspace: () => void;
+  isSectionActive?: boolean;
 }
 
 const PLAYER_STYLE = {
@@ -75,6 +74,7 @@ const RemotionPlayerStage = memo(function RemotionPlayerStage({
 export function RemotionShowcaseSection({
   workspaceComparePair,
   onOpenWorkspace,
+  isSectionActive = true,
 }: RemotionShowcaseSectionProps) {
   const playerRef = useRef<PlayerRef>(null);
   const lastDisplaySecondRef = useRef(0);
@@ -82,7 +82,6 @@ export function RemotionShowcaseSection({
   const [compareSourceMode, setCompareSourceMode] = useState<'benchmark' | 'workspace'>(
     'benchmark'
   );
-  const [showCaptions, setShowCaptions] = useState(true);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [currentFrame, setCurrentFrame] = useState(0);
 
@@ -100,11 +99,17 @@ export function RemotionShowcaseSection({
 
   const inputProps = useMemo<PressDocumentFitVideoProps>(
     () => ({
-      showCaptions,
+      showCaptions: true,
       comparePair: effectiveComparePair,
     }),
-    [showCaptions, effectiveComparePair]
+    [effectiveComparePair]
   );
+
+  useEffect(() => {
+    if (!isSectionActive) {
+      playerRef.current?.pause();
+    }
+  }, [isSectionActive]);
 
   // If user clears queue while viewing workspace PDF compare, fall back cleanly to bundled benchmark
   useEffect(() => {
@@ -219,10 +224,6 @@ export function RemotionShowcaseSection({
         {/* Top Control Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] bg-[#F9FAFB] px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="font-semibold text-[#111827]">{selectedFilm.tagline}</span>
-            <span aria-hidden="true" className="text-[#CBD5E1]">
-              ·
-            </span>
             <span className="font-mono font-medium text-[#1D4ED8] tabular-nums">
               {formatTimecode(currentFrame, selectedFilm.fps)} / {selectedFilm.durationLabel}
             </span>
@@ -273,33 +274,6 @@ export function RemotionShowcaseSection({
                 </span>
               </button>
             </div>
-
-            {/* Captions Toggle */}
-            <button
-              type="button"
-              aria-pressed={showCaptions}
-              data-testid="video-captions-toggle"
-              onClick={() => setShowCaptions((prev) => !prev)}
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                showCaptions
-                  ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
-                  : 'border-[#E4E7EC] bg-white text-[#4B5563] hover:text-[#111827]'
-              }`}
-            >
-              <Subtitles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Captions</span>
-            </button>
-
-            {/* Download Active MP4 */}
-            <a
-              href={selectedFilm.publicVideoUrl}
-              download={selectedFilm.downloadFileName}
-              data-testid="video-download-mp4"
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] whitespace-nowrap shrink-0"
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Download {selectedFilm.durationLabel} MP4</span>
-            </a>
 
             {/* Copy Shareable MP4 URL */}
             <button

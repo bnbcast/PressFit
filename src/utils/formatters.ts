@@ -103,11 +103,57 @@ export function calculateReductionPercent(originalBytes: number, compressedBytes
   return Math.round(pct * 10) / 10;
 }
 
+export const MAX_UPLOAD_FILE_BYTES = 150 * BYTES_PER_MB;
+
+/**
+ * Strips path separators, traversal sequences, control characters, and reserved OS chars
+ * so browser downloads and archives cannot emit unsafe filenames.
+ */
+export function sanitizeDownloadFilename(
+  rawName: string,
+  fallback = 'document.pdf'
+): string {
+  const withoutControls = rawName.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  const baseSegment = withoutControls.split(/[\\/]+/).pop() ?? '';
+  const cleaned = baseSegment
+    .replace(/\.\.+/g, '.')
+    .replace(/[:*?"<>|]+/g, '-')
+    .replace(/^[._\s-]+/, '')
+    .trim();
+  if (!cleaned || cleaned === '.' || cleaned === '..') {
+    return fallback;
+  }
+  return cleaned.slice(0, 180);
+}
+
+/**
+ * Allows browser raster image uploads while rejecting SVG/scriptable XML image payloads.
+ */
+export function isAllowedUploadImageFile(file: { name: string; type?: string }): boolean {
+  const mime = (file.type ?? '').toLowerCase();
+  const lower = file.name.toLowerCase();
+  if (mime.includes('svg') || lower.endsWith('.svg') || lower.endsWith('.svgz')) {
+    return false;
+  }
+  if (
+    mime === 'image/png' ||
+    mime === 'image/jpeg' ||
+    mime === 'image/jpg' ||
+    mime === 'image/webp' ||
+    mime === 'image/gif' ||
+    mime === 'image/bmp'
+  ) {
+    return true;
+  }
+  return /\.(png|jpe?g|webp|gif|bmp)$/i.test(lower);
+}
+
 /**
  * Generates a clean downloadable filename reflecting the target size.
  */
 export function buildOutputFilename(originalName: string, targetBytes: number): string {
-  const base = originalName.replace(/\.pdf$/i, '').trim() || 'document';
+  const safeOriginal = sanitizeDownloadFilename(originalName, 'document.pdf');
+  const base = safeOriginal.replace(/\.pdf$/i, '').trim() || 'document';
   const suffix =
     targetBytes >= BYTES_PER_MB
       ? `${(targetBytes / BYTES_PER_MB).toFixed(targetBytes % BYTES_PER_MB === 0 ? 0 : 1)}MB`

@@ -6,7 +6,11 @@ import {
   RotateCw,
   Trash2,
 } from 'lucide-react';
-import { formatBytes } from '../../utils/formatters';
+import {
+  formatBytes,
+  isAllowedUploadImageFile,
+  MAX_UPLOAD_FILE_BYTES,
+} from '../../utils/formatters';
 import {
   buildPdfFromImages,
   type ImagePageMargin,
@@ -52,8 +56,12 @@ export function ImagesToPdfTool({ onSendToCompressor }: ImagesToPdfToolProps) {
 
     for (let i = 0; i < incoming.length; i++) {
       const file = incoming[i];
-      if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
+      if (!isAllowedUploadImageFile(file)) {
         failed.push(`${file.name} (unsupported image type)`);
+        continue;
+      }
+      if (file.size > MAX_UPLOAD_FILE_BYTES) {
+        failed.push(`${file.name} (exceeds 150 MB limit)`);
         continue;
       }
       setProgress({

@@ -1,5 +1,6 @@
 import { Maximize2, Minimize2, Plus } from 'lucide-react';
 import type { ActiveNavSection } from '../types/pdf';
+import { preloadSection } from '../utils/tabPreloaders';
 import { BrandMark } from './BrandMark';
 
 interface TopBarProps {
@@ -63,6 +64,9 @@ export function TopBar({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectSection(item.id)}
+                onMouseEnter={() => preloadSection(item.id)}
+                onFocus={() => preloadSection(item.id)}
+                onPointerDown={() => preloadSection(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 className={`border-b-2 py-1.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1D4ED8] ${
                   isActive

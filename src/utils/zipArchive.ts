@@ -43,14 +43,22 @@ function encodeDosDateTime(date: Date): { dosTime: number; dosDate: number } {
 }
 
 function sanitizeZipEntryName(rawName: string, usedNames: Set<string>): string {
-  const cleaned = rawName.replace(/[\\/]+/g, '_').replace(/^_+/, '') || 'file';
-  if (!usedNames.has(cleaned)) {
-    usedNames.add(cleaned);
-    return cleaned;
+  const withoutControls = rawName.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  const baseSegment = withoutControls.split(/[\\/]+/).pop() ?? '';
+  const cleaned =
+    baseSegment
+      .replace(/\.\.+/g, '.')
+      .replace(/[:*?"<>|]+/g, '_')
+      .replace(/^[._-]+/, '')
+      .trim() || 'file';
+  const safeBase = cleaned === '.' || cleaned === '..' ? 'file' : cleaned.slice(0, 180);
+  if (!usedNames.has(safeBase)) {
+    usedNames.add(safeBase);
+    return safeBase;
   }
-  const dotIdx = cleaned.lastIndexOf('.');
-  const stem = dotIdx > 0 ? cleaned.slice(0, dotIdx) : cleaned;
-  const ext = dotIdx > 0 ? cleaned.slice(dotIdx) : '';
+  const dotIdx = safeBase.lastIndexOf('.');
+  const stem = dotIdx > 0 ? safeBase.slice(0, dotIdx) : safeBase;
+  const ext = dotIdx > 0 ? safeBase.slice(dotIdx) : '';
   let counter = 2;
   while (usedNames.has(`${stem}-${counter}${ext}`)) {
     counter++;

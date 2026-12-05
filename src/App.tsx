@@ -1,10 +1,17 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FilePenLine, Files, FileUp, Loader2, Wrench, X } from 'lucide-react';
+import { BatchQueueView } from './components/BatchQueueView';
 import { BrandMark } from './components/BrandMark';
 import { CompareInspector } from './components/CompareInspector';
 import { ControlRail } from './components/ControlRail';
 import { DropEmptyState } from './components/DropEmptyState';
-import type { ExternalEditorOpenRequest } from './components/PdfEditorStudioView';
+import { GuideView } from './components/GuideView';
+import {
+  PdfEditorStudioView,
+  type ExternalEditorOpenRequest,
+} from './components/PdfEditorStudioView';
+import { PdfToolsHubView } from './components/PdfToolsHubView';
+import { ProductView } from './components/ProductView';
 import { TopBar } from './components/TopBar';
 import type { FileEditHistoryRecord } from './types/editor';
 import type {
@@ -19,24 +26,16 @@ import type {
 import { clampProgressPercent } from './utils/compressionProgress';
 import { computeFileKey } from './utils/editorGitHistory';
 import { buildRealComparePairFromQueueItem } from './remotion/videoCatalog';
-
-import { ProductView } from './components/ProductView';
-const BatchQueueView = lazy(() =>
-  import('./components/BatchQueueView').then((m) => ({ default: m.BatchQueueView }))
-);
-const GuideView = lazy(() =>
-  import('./components/GuideView').then((m) => ({ default: m.GuideView }))
-);
-const PdfEditorStudioView = lazy(() =>
-  import('./components/PdfEditorStudioView').then((m) => ({ default: m.PdfEditorStudioView }))
-);
-const PdfToolsHubView = lazy(() =>
-  import('./components/PdfToolsHubView').then((m) => ({ default: m.PdfToolsHubView }))
-);
+import {
+  preloadSection,
+  scheduleIdleSectionPreload,
+} from './utils/tabPreloaders';
 import {
   buildOutputFilename,
   formatBytes,
   formatTargetLabel,
+  MAX_UPLOAD_FILE_BYTES,
+  sanitizeDownloadFilename,
   validateTargetSize,
 } from './utils/formatters';
 import {
@@ -47,6 +46,7 @@ import {
   deleteAllLocalBrowserData,
   getSavedSessionMeta,
   loadSessionSnapshot,
+  saveNavigationState,
   saveSessionSnapshot,
   type PersistedEditorDraft,
   type SessionMeta,
@@ -68,7 +68,7 @@ function triggerBlobDownload(bytes: Uint8Array, filename: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = filename;
+  anchor.download = sanitizeDownloadFilename(filename, 'document.pdf');
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
@@ -182,6 +182,15 @@ export default function App() {
   }, [activeSection]);
 
   useEffect(() => {
+    return scheduleIdleSectionPreload();
+  }, []);
+
+  useEffect(() => {
+    if (!sessionHydrated) return;
+    saveNavigationState(activeSection, activeTool);
+  }, [activeSection, activeTool, sessionHydrated]);
+
+  useEffect(() => {
     if (pendingEditorRequest || restoredEditorDraft || restoredEditorTabs.length > 0) {
       setMountedSections((prev) => {
         if (prev.has('editor')) return prev;
@@ -197,6 +206,17 @@ export default function App() {
   const isCompressingAny = Boolean(compressingItem);
   const targetValidation = validateTargetSize(settings.targetValue, settings.targetUnit);
   const targetLabel = formatTargetLabel(settings.targetValue, settings.targetUnit);
+  const compareSourceItem = useMemo(
+    () =>
+      (activeId ? queue.find((item) => item.id === activeId && item.result) : null) ??
+      queue.find((item) => Boolean(item.result)) ??
+      null,
+    [activeId, queue]
+  );
+  const workspaceComparePair = useMemo(
+    () => buildRealComparePairFromQueueItem(compareSourceItem),
+    [compareSourceItem]
+  );
 
   // Hydrate saved browser-local session on initial mount
   useEffect(() => {
@@ -313,7 +333,7 @@ export default function App() {
     ]
   );
 
-  // Debounced auto-save whenever open files, folders, edits, file histories, settings, or active tab change
+  // Debounced auto-save whenever open files, folders, edits, file histories, or settings change
   useEffect(() => {
     if (!sessionHydrated || isCompressingAny) return;
     if (sessionRetention === 'off') return;
@@ -331,9 +351,7 @@ export default function App() {
     };
   }, [
     activeId,
-    activeSection,
     activeTabFileKey,
-    activeTool,
     editorDraft,
     editorTabs,
     fileHistories,
@@ -516,6 +534,10 @@ export default function App() {
           file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
         if (!looksLikePdf) {
           rejected.push(`${file.name} (not a PDF)`);
+          continue;
+        }
+        if (file.size > MAX_UPLOAD_FILE_BYTES) {
+          rejected.push(`${file.name} (exceeds 150 MB browser limit)`);
           continue;
         }
         try {
@@ -1063,84 +1085,69 @@ export default function App() {
           </div>
         )}
 
-        {activeSection === 'product' && (
-          <ProductView
-            onOpenWorkspace={() => setActiveSection('workspace')}
-            onOpenEditor={() => setActiveSection('editor')}
-            onOpenGuide={() => setActiveSection('guide')}
-            onApplyPreset={handleApplyPreset}
-            onLaunchWithSettings={handleLaunchWithSettings}
-            onOpenTool={handleOpenTool}
-            workspaceComparePair={buildRealComparePairFromQueueItem(
-              (activeId ? queue.find((item) => item.id === activeId && item.result) : null) ??
-                queue.find((item) => Boolean(item.result))
-            )}
-          />
+        {mountedSections.has('product') && (
+          <div
+            className={activeSection === 'product' ? '' : 'hidden'}
+            aria-hidden={activeSection !== 'product'}
+          >
+            <ProductView
+              isActive={activeSection === 'product'}
+              onOpenWorkspace={() => setActiveSection('workspace')}
+              onOpenEditor={() => setActiveSection('editor')}
+              onOpenGuide={() => setActiveSection('guide')}
+              onApplyPreset={handleApplyPreset}
+              onLaunchWithSettings={handleLaunchWithSettings}
+              onOpenTool={handleOpenTool}
+              workspaceComparePair={workspaceComparePair}
+            />
+          </div>
         )}
 
-        {/* Lazy-mount PDF Editor on first use, then keep mounted across tab switches so open documents & edits stay intact */}
+        {/* Mount PDF Editor on first use, then keep mounted across tab switches so open documents & edits stay intact */}
         {mountedSections.has('editor') && (
           <div
             className={activeSection === 'editor' ? '' : 'hidden'}
             aria-hidden={activeSection !== 'editor'}
           >
-            <Suspense
-              fallback={
-                <div className="flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-white py-16 text-xs text-[#6B7280]">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
-                  Loading PDF Editor…
-                </div>
-              }
-            >
-              <PdfEditorStudioView
-                isActive={activeSection === 'editor'}
-                sessionQueue={queue}
-                externalOpenRequest={pendingEditorRequest}
-                restoredDraft={restoredEditorDraft}
-                restoredTabs={restoredEditorTabs}
-                restoredActiveTabFileKey={restoredActiveTabFileKey}
-                savedFileHistories={fileHistories}
-                sessionResetNonce={sessionResetNonce}
-                sessionRetention={sessionRetention}
-                sessionMeta={sessionMeta}
-                isSavingSession={isSavingSession}
-                onEditorStateChange={setEditorDraft}
-                onEditorTabsChange={handleEditorTabsChange}
-                onFileHistoryChange={handleFileHistoryChange}
-                onEnableAutosave={() => handleChangeSessionRetention('1d')}
-                onFlushAutosaveNow={() => void persistSessionNow()}
-                onSendPdfToCompressor={handleSendPdfToCompressor}
-                onSavePdfToSession={handleSavePdfToSession}
-              />
-            </Suspense>
+            <PdfEditorStudioView
+              isActive={activeSection === 'editor'}
+              sessionQueue={queue}
+              externalOpenRequest={pendingEditorRequest}
+              restoredDraft={restoredEditorDraft}
+              restoredTabs={restoredEditorTabs}
+              restoredActiveTabFileKey={restoredActiveTabFileKey}
+              savedFileHistories={fileHistories}
+              sessionResetNonce={sessionResetNonce}
+              sessionRetention={sessionRetention}
+              sessionMeta={sessionMeta}
+              isSavingSession={isSavingSession}
+              onEditorStateChange={setEditorDraft}
+              onEditorTabsChange={handleEditorTabsChange}
+              onFileHistoryChange={handleFileHistoryChange}
+              onEnableAutosave={() => handleChangeSessionRetention('1d')}
+              onFlushAutosaveNow={() => void persistSessionNow()}
+              onSendPdfToCompressor={handleSendPdfToCompressor}
+              onSavePdfToSession={handleSavePdfToSession}
+            />
           </div>
         )}
 
-        {/* Lazy-mount PDF Tools on first visit, then keep mounted across tab switches */}
+        {/* Mount PDF Tools on first visit, then keep mounted across tab switches */}
         {mountedSections.has('tools') && (
           <div
             className={activeSection === 'tools' ? '' : 'hidden'}
             aria-hidden={activeSection !== 'tools'}
           >
-            <Suspense
-              fallback={
-                <div className="flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-white py-16 text-xs text-[#6B7280]">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
-                  Loading PDF Tools…
-                </div>
-              }
-            >
-              <PdfToolsHubView
-                activeTool={activeTool}
-                onSelectTool={setActiveTool}
-                sessionQueue={queue}
-                onAddSessionFiles={handleAddSessionFiles}
-                isLoadingSessionFiles={isLoadingFiles}
-                onSendPdfToCompressor={handleSendPdfToCompressor}
-                onOpenCompressor={() => setActiveSection('workspace')}
-                onOpenEditor={() => setActiveSection('editor')}
-              />
-            </Suspense>
+            <PdfToolsHubView
+              activeTool={activeTool}
+              onSelectTool={setActiveTool}
+              sessionQueue={queue}
+              onAddSessionFiles={handleAddSessionFiles}
+              isLoadingSessionFiles={isLoadingFiles}
+              onSendPdfToCompressor={handleSendPdfToCompressor}
+              onOpenCompressor={() => setActiveSection('workspace')}
+              onOpenEditor={() => setActiveSection('editor')}
+            />
           </div>
         )}
 
@@ -1278,14 +1285,10 @@ export default function App() {
           </div>
         </div>
 
-        {activeSection === 'queue' && (
-          <Suspense
-            fallback={
-              <div className="flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-white py-16 text-xs text-[#6B7280]">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
-                Loading Files…
-              </div>
-            }
+        {mountedSections.has('queue') && (
+          <div
+            className={activeSection === 'queue' ? '' : 'hidden'}
+            aria-hidden={activeSection !== 'queue'}
           >
             <BatchQueueView
               items={queue}
@@ -1323,20 +1326,16 @@ export default function App() {
               onBulkUploadClick={openBulkFilePicker}
               onFilesSelected={handleFilesSelected}
             />
-          </Suspense>
+          </div>
         )}
 
-        {activeSection === 'guide' && (
-          <Suspense
-            fallback={
-              <div className="flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-white py-16 text-xs text-[#6B7280]">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
-                Loading guide…
-              </div>
-            }
+        {mountedSections.has('guide') && (
+          <div
+            className={activeSection === 'guide' ? '' : 'hidden'}
+            aria-hidden={activeSection !== 'guide'}
           >
             <GuideView onReturnToWorkspace={() => setActiveSection('workspace')} />
-          </Suspense>
+          </div>
         )}
       </main>
 
@@ -1383,6 +1382,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveSection('editor')}
+              onMouseEnter={() => preloadSection('editor')}
+              onFocus={() => preloadSection('editor')}
               className={
                 activeSection === 'editor'
                   ? 'font-semibold text-[#1D4ED8]'
@@ -1394,6 +1395,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveSection('tools')}
+              onMouseEnter={() => preloadSection('tools')}
+              onFocus={() => preloadSection('tools')}
               className={
                 activeSection === 'tools'
                   ? 'font-semibold text-[#1D4ED8]'
@@ -1405,6 +1408,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveSection('queue')}
+              onMouseEnter={() => preloadSection('queue')}
+              onFocus={() => preloadSection('queue')}
               className={
                 activeSection === 'queue'
                   ? 'font-semibold text-[#1D4ED8]'
@@ -1416,6 +1421,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveSection('guide')}
+              onMouseEnter={() => preloadSection('guide')}
+              onFocus={() => preloadSection('guide')}
               className={
                 activeSection === 'guide'
                   ? 'font-semibold text-[#1D4ED8]'

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -9,6 +9,7 @@ import {
   Lock,
   ShieldCheck,
 } from 'lucide-react';
+import { PDF_TOOL_CATALOG } from '../data/pdfToolCatalog';
 import { PORTAL_PRESETS, QUICK_SIZE_TARGETS } from '../data/presets';
 import type { RealPdfComparePair } from '../remotion/videoCatalog';
 import type {
@@ -19,11 +20,15 @@ import type {
   ScanColorMode,
   SizeUnit,
 } from '../types/pdf';
+import { loadRemotionShowcaseModule, preloadSection } from '../utils/tabPreloaders';
 import { BrandMark } from './BrandMark';
-import { PDF_TOOL_CATALOG } from './PdfToolsHubView';
-import { RemotionShowcaseSection } from './RemotionShowcaseSection';
+
+const RemotionShowcaseSection = lazy(() =>
+  loadRemotionShowcaseModule().then((m) => ({ default: m.RemotionShowcaseSection }))
+);
 
 interface ProductViewProps {
+  isActive?: boolean;
   onOpenWorkspace: () => void;
   onOpenEditor: () => void;
   onOpenGuide: () => void;
@@ -204,6 +209,7 @@ const DOC_KINDS: Array<{ id: DocKind; label: string }> = [
 ];
 
 export function ProductView({
+  isActive = true,
   onOpenWorkspace,
   onOpenEditor,
   onOpenGuide,
@@ -353,6 +359,8 @@ export function ProductView({
               <button
                 type="button"
                 onClick={onOpenEditor}
+                onMouseEnter={() => preloadSection('editor')}
+                onFocus={() => preloadSection('editor')}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D0D5DD] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] transition-colors duration-150 hover:bg-[#F3F4F6] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
                 <FilePenLine className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
@@ -628,6 +636,8 @@ export function ProductView({
           <button
             type="button"
             onClick={() => onOpenTool('merge')}
+            onMouseEnter={() => preloadSection('tools')}
+            onFocus={() => preloadSection('tools')}
             className="text-sm font-medium text-[#1D4ED8] hover:underline whitespace-nowrap"
           >
             Open PDF Tools Hub
@@ -638,6 +648,8 @@ export function ProductView({
           <button
             type="button"
             onClick={onOpenEditor}
+            onMouseEnter={() => preloadSection('editor')}
+            onFocus={() => preloadSection('editor')}
             className="group flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-5 text-left transition-colors hover:border-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
           >
             <div>
@@ -663,6 +675,8 @@ export function ProductView({
                 key={tool.id}
                 type="button"
                 onClick={() => onOpenTool(tool.id)}
+                onMouseEnter={() => preloadSection('tools')}
+                onFocus={() => preloadSection('tools')}
                 className="group flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-5 text-left transition-colors hover:border-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
               >
                 <div>
@@ -1075,10 +1089,23 @@ export function ProductView({
       </section>
 
       {/* 7B. Interactive Remotion Showcase Films (30s Launch Reel & 90s Walkthrough) */}
-      <RemotionShowcaseSection
-        workspaceComparePair={workspaceComparePair}
-        onOpenWorkspace={onOpenWorkspace}
-      />
+      <Suspense
+        fallback={
+          <section
+            id="showcase-films"
+            aria-label="Product showcase films"
+            className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white p-6"
+          >
+            <div className="aspect-video w-full rounded-lg bg-[#F1F3F6]" />
+          </section>
+        }
+      >
+        <RemotionShowcaseSection
+          workspaceComparePair={workspaceComparePair}
+          onOpenWorkspace={onOpenWorkspace}
+          isSectionActive={isActive}
+        />
+      </Suspense>
 
       {/* 8. Technical FAQ Accordion */}
       <section aria-label="Frequently asked questions" className="space-y-4">

@@ -128,7 +128,7 @@ test('synthetic multi-page vector optimization deduplicates identical streams an
 });
 
 test('LKTBI-2024 vector optimization deduplicates identical streams, handles quirks, and validates in pdfjs-dist', async () => {
-  const samplePath = path.join(process.cwd(), 'public/assets/aistudio/LKTBI-2024_5942c4d9.pdf');
+  const samplePath = path.join(process.cwd(), 'tests/fixtures/LKTBI-2024_5942c4d9.pdf');
   if (!fs.existsSync(samplePath)) {
     return;
   }

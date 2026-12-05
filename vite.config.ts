@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/',
+    base: process.env.VITE_BASE_PATH || '/',
     plugins: [
       react(),
       tailwindcss(),
@@ -44,23 +44,6 @@ export default defineConfig(() => {
         '@remotion/transitions',
         '@remotion/transitions/fade',
         '@remotion/transitions/slide',
-        '@tiptap/core',
-        '@tiptap/pm/state',
-        '@tiptap/pm/view',
-        '@tiptap/react',
-        '@tiptap/starter-kit',
-        '@tiptap/extension-color',
-        '@tiptap/extension-font-family',
-        '@tiptap/extension-highlight',
-        '@tiptap/extension-image',
-        '@tiptap/extension-placeholder',
-        '@tiptap/extension-subscript',
-        '@tiptap/extension-superscript',
-        '@tiptap/extension-table',
-        '@tiptap/extension-task-item',
-        '@tiptap/extension-task-list',
-        '@tiptap/extension-text-align',
-        '@tiptap/extension-text-style',
       ],
     },
     resolve: {

@@ -77,6 +77,10 @@ import {
   suggestNextListLinePrefix,
 } from '../../utils/listContinuation';
 import {
+  isAllowedUploadImageFile,
+  MAX_UPLOAD_FILE_BYTES,
+} from '../../utils/formatters';
+import {
   applyAnnotationsToPdf,
   computeFontFallbackCompensation,
   findDetailedOccurrencesInPdfText,
@@ -1750,14 +1754,13 @@ export function DirectPdfPageEditor({
       if (files.length === 0) return;
       for (let idx = 0; idx < files.length; idx++) {
         const target = files[idx];
+        if (target.size > MAX_UPLOAD_FILE_BYTES) {
+          setErrorMsg(`"${target.name}" exceeds the 150 MB browser limit.`);
+          continue;
+        }
         const lower = target.name.toLowerCase();
         const isPdf = target.type === 'application/pdf' || lower.endsWith('.pdf');
-        const isImage =
-          target.type.startsWith('image/') ||
-          lower.endsWith('.png') ||
-          lower.endsWith('.jpg') ||
-          lower.endsWith('.jpeg') ||
-          lower.endsWith('.webp');
+        const isImage = isAllowedUploadImageFile(target);
 
         if (isPdf) {
           const buf = await target.arrayBuffer();
@@ -2418,6 +2421,14 @@ export function DirectPdfPageEditor({
   const handleInsertImageFile = useCallback(
     async (file: File) => {
       if (!currentPage) return;
+      if (!isAllowedUploadImageFile(file)) {
+        setErrorMsg(`Unsupported image "${file.name}". Please choose a PNG, JPG, or WebP file.`);
+        return;
+      }
+      if (file.size > MAX_UPLOAD_FILE_BYTES) {
+        setErrorMsg(`"${file.name}" exceeds the 150 MB browser limit.`);
+        return;
+      }
       try {
         const { src, widthPx, heightPx } = await readImageFileAsPdfReadyDataUrl(file);
         const maxW = Math.min(220, currentPage.widthPt * 0.42);
@@ -2451,6 +2462,14 @@ export function DirectPdfPageEditor({
   const handleReplaceSelectedImageFile = useCallback(
     async (file: File) => {
       if (!selectedAnnotation || selectedAnnotation.type !== 'image') return;
+      if (!isAllowedUploadImageFile(file)) {
+        setErrorMsg(`Unsupported image "${file.name}". Please choose a PNG, JPG, or WebP file.`);
+        return;
+      }
+      if (file.size > MAX_UPLOAD_FILE_BYTES) {
+        setErrorMsg(`"${file.name}" exceeds the 150 MB browser limit.`);
+        return;
+      }
       try {
         const { src } = await readImageFileAsPdfReadyDataUrl(file);
         patchSelected({ src, deleted: false, label: file.name });

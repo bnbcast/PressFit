@@ -13,6 +13,7 @@ const DB_VERSION = 1;
 const STORE_NAME = 'sessions';
 const SESSION_KEY = 'active-workspace';
 const META_STORAGE_KEY = 'pressfit-session-meta-v1';
+const NAV_STORAGE_KEY = 'pressfit-nav-state-v1';
 
 export interface PersistedEditorDraft {
   fileKey?: string;
@@ -136,6 +137,39 @@ function writeMeta(meta: SessionMeta | null) {
     }
   } catch {
     // Ignore storage quota / privacy mode errors
+  }
+}
+
+export function saveNavigationState(
+  activeSection: ActiveNavSection,
+  activeTool: PdfToolId
+): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(
+      NAV_STORAGE_KEY,
+      JSON.stringify({ activeSection, activeTool })
+    );
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+export function readNavigationState(): {
+  activeSection?: ActiveNavSection;
+  activeTool?: PdfToolId;
+} | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem(NAV_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      activeSection?: ActiveNavSection;
+      activeTool?: PdfToolId;
+    };
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
   }
 }
 
@@ -385,13 +419,14 @@ export async function loadSessionSnapshot(): Promise<SessionSnapshot | null> {
       openTabs.push(editorDraft);
     }
 
+    const navState = readNavigationState();
     return {
       retention: stored.retention,
       savedAt: stored.savedAt,
       expiresAt: stored.expiresAt,
       settings: stored.settings,
-      activeSection: stored.activeSection,
-      activeTool: stored.activeTool,
+      activeSection: navState?.activeSection ?? stored.activeSection,
+      activeTool: navState?.activeTool ?? stored.activeTool,
       activeId: stored.activeId,
       queue,
       folders: stored.folders ?? [],

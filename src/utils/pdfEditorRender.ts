@@ -597,8 +597,12 @@ export async function loadPdfForEditing(
     data: copy,
     wasmUrl: PDFJS_WASM_URL,
     fontExtraProperties: true,
+    enableXfa: false,
   });
   const pdf = await loadingTask.promise;
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready;
+  }
   const pageCount = pdf.numPages;
   const pages: LoadedEditablePdfPage[] = [];
 
@@ -620,9 +624,6 @@ export async function loadPdfForEditing(
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, viewport: previewViewport, canvas }).promise;
-    }
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      await document.fonts.ready;
     }
     const previewDataUrl = canvas.toDataURL('image/jpeg', 0.9);
 

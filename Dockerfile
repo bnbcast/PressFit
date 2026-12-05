@@ -1,12 +1,12 @@
 # Stage 1: Build static bundle
-FROM oven/bun:1 AS builder
+FROM node:22-slim AS builder
 WORKDIR /app
 
-COPY package.json bun.lock ./
-RUN bun install --no-save
+COPY package.json package-lock.json* ./
+RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
 
 COPY . .
-RUN bun run check:bun
+RUN npm run check
 
 # Stage 2: Serve hardened static bundle via Nginx
 FROM nginx:1.27-alpine AS runner

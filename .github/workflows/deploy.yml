@@ -29,19 +29,32 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
       - name: Install dependencies
-        run: bun install --no-save
-
-      - name: Run full verification gate
-        run: bun run check:bun
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
 
       - name: Configure GitHub Pages
+        id: pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm run test
+
+      - name: Build production bundle
+        env:
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          BASE_PATH="${PAGES_BASE_PATH%/}/"
+          VITE_BASE_PATH="$BASE_PATH" npm run build
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

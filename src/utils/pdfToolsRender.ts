@@ -1,5 +1,6 @@
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { sanitizeDownloadFilename } from './formatters';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -54,7 +55,11 @@ export async function renderPdfThumbnails(
   const copy = new Uint8Array(pdfBytes.byteLength);
   copy.set(pdfBytes);
 
-  const loadingTask = pdfjsLib.getDocument({ data: copy, wasmUrl: PDFJS_WASM_URL });
+  const loadingTask = pdfjsLib.getDocument({
+    data: copy,
+    wasmUrl: PDFJS_WASM_URL,
+    enableXfa: false,
+  });
   let pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
 
   try {
@@ -164,7 +169,11 @@ export async function exportPdfPagesToImages(params: {
   const copy = new Uint8Array(pdfBytes.byteLength);
   copy.set(pdfBytes);
 
-  const loadingTask = pdfjsLib.getDocument({ data: copy, wasmUrl: PDFJS_WASM_URL });
+  const loadingTask = pdfjsLib.getDocument({
+    data: copy,
+    wasmUrl: PDFJS_WASM_URL,
+    enableXfa: false,
+  });
   let pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
 
   try {
@@ -333,7 +342,7 @@ export function triggerFileDownload(
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = filename;
+  anchor.download = sanitizeDownloadFilename(filename, 'document.pdf');
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);

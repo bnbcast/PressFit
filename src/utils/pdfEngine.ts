@@ -2082,7 +2082,11 @@ export async function inspectPdfBytes(
 ): Promise<InspectedPdf> {
   onProgress?.('Opening PDF document…', 0.08);
   const dataCopy = rawBytes.slice();
-  const loadingTask = pdfjsLib.getDocument({ data: dataCopy, wasmUrl: PDFJS_WASM_URL });
+  const loadingTask = pdfjsLib.getDocument({
+    data: dataCopy,
+    wasmUrl: PDFJS_WASM_URL,
+    enableXfa: false,
+  });
   const pdfDoc = await loadingTask.promise;
 
   try {
@@ -2153,6 +2157,7 @@ export async function renderSinglePdfPagePreviewDataUrl(
   const loadingTask = pdfjsLib.getDocument({
     data: pdfBytes.slice(),
     wasmUrl: PDFJS_WASM_URL,
+    enableXfa: false,
   });
   const pdfDoc = await loadingTask.promise;
   try {
@@ -2248,7 +2253,11 @@ export async function compressPdfToTargetSize(
   await yieldToMainThread();
 
   const dataCopy = originalBytes.slice();
-  const loadingTask = pdfjsLib.getDocument({ data: dataCopy, wasmUrl: PDFJS_WASM_URL });
+  const loadingTask = pdfjsLib.getDocument({
+    data: dataCopy,
+    wasmUrl: PDFJS_WASM_URL,
+    enableXfa: false,
+  });
   const pdfDoc = await loadingTask.promise;
 
   try {
@@ -2302,6 +2311,7 @@ export async function compressPdfToTargetSize(
         const vecTask = pdfjsLib.getDocument({
           data: vectorPdf.slice(),
           wasmUrl: PDFJS_WASM_URL,
+          enableXfa: false,
         });
         const vecDoc = await vecTask.promise;
         try {
