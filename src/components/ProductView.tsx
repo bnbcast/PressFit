@@ -5,10 +5,12 @@ import {
   ChevronDown,
   FileCheck2,
   FilePenLine,
+  Film,
   Lock,
   ShieldCheck,
 } from 'lucide-react';
 import { PORTAL_PRESETS, QUICK_SIZE_TARGETS } from '../data/presets';
+import type { RealPdfComparePair } from '../remotion/videoCatalog';
 import type {
   CompressionPriority,
   CompressionSettings,
@@ -19,6 +21,7 @@ import type {
 } from '../types/pdf';
 import { BrandMark } from './BrandMark';
 import { PDF_TOOL_CATALOG } from './PdfToolsHubView';
+import { RemotionShowcaseSection } from './RemotionShowcaseSection';
 
 interface ProductViewProps {
   onOpenWorkspace: () => void;
@@ -27,6 +30,7 @@ interface ProductViewProps {
   onApplyPreset: (preset: PortalPreset) => void;
   onLaunchWithSettings: (next: CompressionSettings) => void;
   onOpenTool: (tool: PdfToolId) => void;
+  workspaceComparePair?: RealPdfComparePair | null;
 }
 
 interface BenchmarkRow {
@@ -206,6 +210,7 @@ export function ProductView({
   onApplyPreset,
   onLaunchWithSettings,
   onOpenTool,
+  workspaceComparePair = null,
 }: ProductViewProps) {
   const [plannerTarget, setPlannerTarget] = useState<{ value: string; unit: SizeUnit }>({
     value: '200',
@@ -352,6 +357,19 @@ export function ProductView({
               >
                 <FilePenLine className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
                 <span>Open PDF Editor</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  document
+                    .getElementById('showcase-films')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D0D5DD] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] transition-colors duration-150 hover:bg-[#F3F4F6] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+              >
+                <Film className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+                <span>Watch 30s Demo</span>
               </button>
             </div>
           </div>
@@ -1055,6 +1073,12 @@ export function ProductView({
           </div>
         </div>
       </section>
+
+      {/* 7B. Interactive Remotion Showcase Films (30s Launch Reel & 90s Walkthrough) */}
+      <RemotionShowcaseSection
+        workspaceComparePair={workspaceComparePair}
+        onOpenWorkspace={onOpenWorkspace}
+      />
 
       {/* 8. Technical FAQ Accordion */}
       <section aria-label="Frequently asked questions" className="space-y-4">

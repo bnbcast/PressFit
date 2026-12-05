@@ -18,7 +18,9 @@ import type {
 } from './types/pdf';
 import { clampProgressPercent } from './utils/compressionProgress';
 import { computeFileKey } from './utils/editorGitHistory';
+import { buildRealComparePairFromQueueItem } from './remotion/videoCatalog';
 
+import { ProductView } from './components/ProductView';
 const BatchQueueView = lazy(() =>
   import('./components/BatchQueueView').then((m) => ({ default: m.BatchQueueView }))
 );
@@ -30,9 +32,6 @@ const PdfEditorStudioView = lazy(() =>
 );
 const PdfToolsHubView = lazy(() =>
   import('./components/PdfToolsHubView').then((m) => ({ default: m.PdfToolsHubView }))
-);
-const ProductView = lazy(() =>
-  import('./components/ProductView').then((m) => ({ default: m.ProductView }))
 );
 import {
   buildOutputFilename,
@@ -212,12 +211,14 @@ export default function App() {
             savedAt: snapshot.savedAt,
             expiresAt: snapshot.expiresAt,
           });
-          if (snapshot.settings) setSettings(snapshot.settings);
+          if (snapshot.settings) {
+            setSettings({ ...DEFAULT_SETTINGS, ...snapshot.settings });
+          }
           if (snapshot.activeTool) setActiveTool(snapshot.activeTool);
-          setQueue(snapshot.queue ?? []);
-          setFolders(snapshot.folders ?? []);
+          setQueue(Array.isArray(snapshot.queue) ? snapshot.queue : []);
+          setFolders(Array.isArray(snapshot.folders) ? snapshot.folders : []);
           setFileHistories(snapshot.fileHistories ?? {});
-          setActiveId(snapshot.activeId ?? snapshot.queue[0]?.id ?? null);
+          setActiveId(snapshot.activeId ?? snapshot.queue?.[0]?.id ?? null);
           if (snapshot.editorDraft) {
             setRestoredEditorDraft(snapshot.editorDraft);
             setEditorDraft(snapshot.editorDraft);
@@ -230,8 +231,22 @@ export default function App() {
           }
           const params = new URLSearchParams(window.location.search);
           if (params.get('view') !== 'workspace' && snapshot.activeSection) {
-            const rawSection = snapshot.activeSection as string;
-            setActiveSection(rawSection === 'presets' ? 'workspace' : snapshot.activeSection);
+            const rawSection = String(snapshot.activeSection);
+            const validSections: ActiveNavSection[] = [
+              'product',
+              'workspace',
+              'editor',
+              'tools',
+              'queue',
+              'guide',
+            ];
+            if (rawSection === 'presets') {
+              setActiveSection('workspace');
+            } else if (validSections.includes(rawSection as ActiveNavSection)) {
+              setActiveSection(rawSection as ActiveNavSection);
+            } else {
+              setActiveSection('product');
+            }
           }
         } else {
           const meta = getSavedSessionMeta();
@@ -1049,23 +1064,18 @@ export default function App() {
         )}
 
         {activeSection === 'product' && (
-          <Suspense
-            fallback={
-              <div className="flex items-center justify-center rounded-xl border border-[#E4E7EC] bg-white py-16 text-xs text-[#6B7280]">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
-                Loading overview…
-              </div>
-            }
-          >
-            <ProductView
-              onOpenWorkspace={() => setActiveSection('workspace')}
-              onOpenEditor={() => setActiveSection('editor')}
-              onOpenGuide={() => setActiveSection('guide')}
-              onApplyPreset={handleApplyPreset}
-              onLaunchWithSettings={handleLaunchWithSettings}
-              onOpenTool={handleOpenTool}
-            />
-          </Suspense>
+          <ProductView
+            onOpenWorkspace={() => setActiveSection('workspace')}
+            onOpenEditor={() => setActiveSection('editor')}
+            onOpenGuide={() => setActiveSection('guide')}
+            onApplyPreset={handleApplyPreset}
+            onLaunchWithSettings={handleLaunchWithSettings}
+            onOpenTool={handleOpenTool}
+            workspaceComparePair={buildRealComparePairFromQueueItem(
+              (activeId ? queue.find((item) => item.id === activeId && item.result) : null) ??
+                queue.find((item) => Boolean(item.result))
+            )}
+          />
         )}
 
         {/* Lazy-mount PDF Editor on first use, then keep mounted across tab switches so open documents & edits stay intact */}
