@@ -82,9 +82,9 @@ export function ControlRail({
   return (
     <aside
       aria-label="Compression controls"
-      className="mac-card flex flex-col gap-5 p-4 sm:gap-6 sm:p-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:self-start"
+      className="mac-card flex flex-col gap-3.5 p-3.5 sm:gap-5 sm:p-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:self-start"
     >
-      <div className="flex items-center justify-between border-b border-black/[0.07] pb-3.5 sm:pb-4">
+      <div className="flex items-center justify-between border-b border-black/[0.07] pb-2.5 sm:pb-4">
         <div className="flex items-center gap-2">
           <SlidersHorizontal className="h-4 w-4 text-[#4B5563]" aria-hidden="true" />
           <h2 className="font-display text-base font-semibold text-[#111827]">

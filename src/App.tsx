@@ -1287,7 +1287,7 @@ export default function App() {
           <div
             className={
               showMobileCompressSettings
-                ? 'fixed inset-0 z-40 flex items-end justify-center bg-black/30 p-3 backdrop-blur-[1px] sm:items-center lg:static lg:inset-auto lg:z-auto lg:order-1 lg:block lg:bg-transparent lg:p-0 lg:backdrop-blur-none'
+                ? 'fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-3 backdrop-blur-[1px] lg:static lg:inset-auto lg:z-auto lg:order-1 lg:block lg:bg-transparent lg:p-0 lg:backdrop-blur-none'
                 : 'hidden lg:order-1 lg:block'
             }
             onClick={(e) => {
@@ -1296,7 +1296,7 @@ export default function App() {
               }
             }}
           >
-            <div className="max-h-[84dvh] w-full max-w-md overflow-y-auto rounded-2xl lg:max-h-none lg:max-w-none lg:overflow-visible">
+            <div className="max-h-[calc(100dvh-24px)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl shadow-xl lg:max-h-none lg:max-w-none lg:overflow-visible lg:shadow-none">
               <ControlRail
                 settings={settings}
                 onChangeSettings={setSettings}
