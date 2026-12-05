@@ -75,7 +75,9 @@ export function RemotionShowcaseSection({
   isSectionActive = true,
 }: RemotionShowcaseSectionProps) {
   const playerRef = useRef<PlayerRef>(null);
+  const stageContainerRef = useRef<HTMLDivElement>(null);
   const lastDisplaySecondRef = useRef(0);
+  const [isPlayerVisible, setIsPlayerVisible] = useState(false);
   const [selectedFilmId, setSelectedFilmId] = useState<FilmId>('launch-30s');
   const [compareSourceMode, setCompareSourceMode] = useState<'benchmark' | 'workspace'>(
     'benchmark'
@@ -107,6 +109,25 @@ export function RemotionShowcaseSection({
       playerRef.current?.pause();
     }
   }, [isSectionActive]);
+
+  useEffect(() => {
+    const el = stageContainerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setIsPlayerVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setIsPlayerVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // If user clears queue while viewing workspace PDF compare, fall back cleanly to bundled benchmark
   useEffect(() => {
@@ -265,17 +286,24 @@ export function RemotionShowcaseSection({
 
         {/* Embedded Remotion 16:9 Stage */}
         <div
+          ref={stageContainerRef}
           data-testid="remotion-player-container"
           className="bg-[#F1F3F6] p-3 sm:p-5"
         >
           <div className="mx-auto max-w-[940px] overflow-hidden rounded-lg border border-[#D0D5DD] bg-[#F7F8FA] shadow-xs">
-            <RemotionPlayerStage
-              playerRef={playerRef}
-              selectedFilmId={selectedFilmId}
-              durationInFrames={selectedFilm.durationInFrames}
-              fps={selectedFilm.fps}
-              inputProps={inputProps}
-            />
+            {isPlayerVisible ? (
+              <RemotionPlayerStage
+                playerRef={playerRef}
+                selectedFilmId={selectedFilmId}
+                durationInFrames={selectedFilm.durationInFrames}
+                fps={selectedFilm.fps}
+                inputProps={inputProps}
+              />
+            ) : (
+              <div className="flex aspect-video w-full items-center justify-center bg-[#F1F3F6] text-xs font-medium text-[#6B7280]">
+                Loading interactive showcase…
+              </div>
+            )}
           </div>
         </div>
 

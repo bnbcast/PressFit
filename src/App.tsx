@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FilePenLine, Files, FileUp, Loader2, Wrench, X } from 'lucide-react';
+import { ChevronDown, FilePenLine, Files, FileUp, Loader2, SlidersHorizontal, Wrench, X } from 'lucide-react';
 import { BrandMark } from './components/BrandMark';
 import { ControlRail } from './components/ControlRail';
 import { DropEmptyState } from './components/DropEmptyState';
@@ -135,6 +135,7 @@ export default function App() {
   const [fileHistories, setFileHistories] = useState<Record<string, FileEditHistoryRecord>>({});
   const [sessionResetNonce, setSessionResetNonce] = useState(0);
   const [isAppFullscreen, setIsAppFullscreen] = useState(false);
+  const [showMobileCompressSettings, setShowMobileCompressSettings] = useState(false);
 
   const singleFileInputRef = useRef<HTMLInputElement | null>(null);
   const bulkFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1181,20 +1182,98 @@ export default function App() {
         <div
           className={
             activeSection === 'workspace'
-              ? 'grid grid-cols-1 gap-6 lg:grid-cols-[344px_minmax(0,1fr)]'
+              ? 'grid grid-cols-1 gap-4 lg:grid-cols-[344px_minmax(0,1fr)] lg:gap-6'
               : 'hidden'
           }
           aria-hidden={activeSection !== 'workspace'}
         >
-          <ControlRail
-            settings={settings}
-            onChangeSettings={setSettings}
-            activeItem={activeItem}
-            queueCount={queue.length}
-            isCompressingAny={isCompressingAny}
-            onCompressActive={handleCompressActive}
-            onCompressAll={handleCompressAll}
-          />
+          {/* Sticky Top Mobile Compress Bar (< lg) */}
+          <div className="mac-card sticky top-[106px] z-20 flex flex-wrap items-center justify-between gap-2 p-2.5 sm:top-[110px] lg:hidden">
+            <div className="flex items-center gap-1.5 overflow-x-auto">
+              {(
+                [
+                  { label: '100K', value: '100', unit: 'KB' },
+                  { label: '200K', value: '200', unit: 'KB' },
+                  { label: '500K', value: '500', unit: 'KB' },
+                ] as const
+              ).map((preset) => {
+                const selected =
+                  settings.targetValue.trim() === preset.value &&
+                  settings.targetUnit === preset.unit;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        targetValue: preset.value,
+                        targetUnit: preset.unit,
+                      }))
+                    }
+                    className={`min-h-[32px] rounded-lg px-2.5 py-1 font-mono text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
+                      selected
+                        ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8] ring-1 ring-[#1D4ED8]/30'
+                        : 'bg-[#F3F4F6] text-[#4B5563]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                aria-expanded={showMobileCompressSettings}
+                onClick={() => setShowMobileCompressSettings((v) => !v)}
+                className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
+                  showMobileCompressSettings
+                    ? 'border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8]'
+                    : 'border-black/[0.08] bg-white text-[#374151]'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Settings</span>
+                <ChevronDown
+                  className={`h-3 w-3 transition-transform ${
+                    showMobileCompressSettings ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+
+            {activeItem && (
+              <button
+                type="button"
+                onClick={() => void handleCompressActive()}
+                disabled={!canCompressActive}
+                className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#94A3B8] whitespace-nowrap"
+              >
+                {activeItem.status === 'compressing' ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    <span>Compressing…</span>
+                  </>
+                ) : (
+                  <span>
+                    {activeItem.result ? 'Re-compress' : `Compress ≤ ${targetLabel}`}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+
+          <div className={showMobileCompressSettings ? 'block lg:order-1' : 'hidden lg:block lg:order-1'}>
+            <ControlRail
+              settings={settings}
+              onChangeSettings={setSettings}
+              activeItem={activeItem}
+              queueCount={queue.length}
+              isCompressingAny={isCompressingAny}
+              onCompressActive={handleCompressActive}
+              onCompressAll={handleCompressAll}
+            />
+          </div>
 
           <div className="order-1 min-w-0 space-y-4 lg:order-2">
             {/* Compact file selector strip + Single/Bulk Add + Cross-Tool shortcuts when files are loaded */}
@@ -1281,34 +1360,6 @@ export default function App() {
                     Files ({queue.length})
                   </button>
                 </div>
-              </div>
-            )}
-
-            {activeItem && (
-              <div className="mac-card flex flex-wrap items-center justify-between gap-2 p-2.5 lg:hidden">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-medium text-[#4B5563]">Target:</span>
-                  <span className="rounded-lg bg-[#EFF6FF] px-2 py-1 font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
-                    ≤ {targetLabel}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleCompressActive()}
-                  disabled={!canCompressActive}
-                  className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#94A3B8] whitespace-nowrap"
-                >
-                  {activeItem.status === 'compressing' ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      <span>Compressing…</span>
-                    </>
-                  ) : (
-                    <span>
-                      {activeItem.result ? 'Re-compress' : `Compress ≤ ${targetLabel}`}
-                    </span>
-                  )}
-                </button>
               </div>
             )}
 

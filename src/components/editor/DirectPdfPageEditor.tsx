@@ -428,6 +428,7 @@ export function DirectPdfPageEditor({
   const activeFileKey = activeDoc?.fileKey ?? null;
   const activePageIndex = activeDoc?.activePageIndex ?? 0;
   const zoom = activeDoc?.zoom ?? 100;
+  const [viewportWidth, setViewportWidth] = useState<number>(0);
   const history = activeDoc?.history ?? EMPTY_HISTORY;
   const gitRecord = activeDoc?.gitRecord ?? null;
   const selectedId = activeDoc?.selectedId ?? null;
@@ -1906,12 +1907,33 @@ export function DirectPdfPageEditor({
 
   const currentPage = loadedPdf?.pages[activePageIndex] ?? null;
 
-  // Base display scale: fit ~780px width at 100% zoom, then scale by zoom/100
+  // Track available viewport width so 100% zoom fits mobile/tablet cleanly without horizontal overflow
+  useEffect(() => {
+    const el = stageViewportRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateWidth = () => {
+      const next = Math.round(el.clientWidth);
+      if (next > 0) {
+        setViewportWidth((prev) => (Math.abs(prev - next) > 2 ? next : prev));
+      }
+    };
+    updateWidth();
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [loadedPdf, isFullscreen]);
+
+  const maxPageDisplayWidth = useMemo(
+    () => (viewportWidth > 0 ? Math.min(780, Math.max(220, viewportWidth - 28)) : 780),
+    [viewportWidth]
+  );
+
+  // Base display scale: fit available width (up to 780px) at 100% zoom, then scale by zoom/100
   const ptToPx = useMemo(() => {
     if (!currentPage) return 1.25;
-    const baseScale = Math.min(1.45, 780 / Math.max(currentPage.widthPt, 1));
+    const baseScale = Math.min(1.45, maxPageDisplayWidth / Math.max(currentPage.widthPt, 1));
     return baseScale * (zoom / 100);
-  }, [currentPage, zoom]);
+  }, [currentPage, maxPageDisplayWidth, zoom]);
 
   // Keep pinchZoomFloatRef synced when zoom is changed from toolbar/shortcuts/tab switch
   useEffect(() => {
@@ -4446,7 +4468,7 @@ export function DirectPdfPageEditor({
           <div className="min-w-fit mx-auto flex flex-col items-center gap-6">
             {loadedPdf.pages.map((p) => {
               const isActivePage = p.pageIndex === activePageIndex;
-              const baseScale = Math.min(1.45, 780 / Math.max(p.widthPt, 1));
+              const baseScale = Math.min(1.45, maxPageDisplayWidth / Math.max(p.widthPt, 1));
               const pageScale = baseScale * (zoom / 100);
               const editCount = editCountByPage.get(p.pageIndex) ?? 0;
               return (
@@ -4455,6 +4477,7 @@ export function DirectPdfPageEditor({
                   ref={(el) => {
                     pageStageWrapperRefs.current[p.pageIndex] = el;
                   }}
+                  style={isActivePage ? undefined : { contentVisibility: 'auto' }}
                   className="scroll-mt-[128px] flex flex-col items-center"
                 >
                   {!isActivePage ? (
@@ -5192,6 +5215,70 @@ export function DirectPdfPageEditor({
             onClose={() => setShowHistoryPanel(false)}
           />
         )}
+      </div>
+
+      {/* Sticky Bottom Floating macOS Tool Dock on Mobile (< md) */}
+      <div
+        aria-label="Mobile quick editor tools"
+        className="sticky bottom-3 z-40 mx-auto flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-2xl border border-black/[0.1] bg-white/95 px-2 py-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.14)] md:hidden"
+      >
+        <button
+          type="button"
+          title="Undo"
+          aria-label="Undo"
+          disabled={isPreviewingHistory || history.past.length === 0}
+          onClick={handleUndo}
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#374151] active:scale-[0.96] disabled:opacity-30"
+        >
+          <Undo2 className="h-4 w-4" aria-hidden="true" />
+        </button>
+        {(
+          [
+            { id: 'select', label: 'Edit', icon: MousePointer2 },
+            { id: 'add-text', label: 'Text', icon: Type },
+            { id: 'whiteout', label: 'Erase', icon: Eraser },
+            { id: 'highlight', label: 'Mark', icon: Highlighter },
+          ] as const
+        ).map((t) => {
+          const Icon = t.icon;
+          const active = activeTool === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                blurFocusedField();
+                setActiveTool(t.id);
+                setShowShapeMenu(false);
+              }}
+              className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-medium transition-all duration-150 active:scale-[0.96] ${
+                active
+                  ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]'
+                  : 'text-[#374151]'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          aria-label="Insert image"
+          onClick={() => insertImageInputRef.current?.click()}
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#374151] active:scale-[0.96]"
+        >
+          <ImagePlus className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          disabled={isSaving}
+          onClick={() => void handleSaveEditedPdf()}
+          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[#1D4ED8] px-3 text-xs font-semibold text-white active:scale-[0.96] disabled:opacity-50"
+        >
+          <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{isSaving ? '…' : 'Save'}</span>
+        </button>
       </div>
     </div>
   );
