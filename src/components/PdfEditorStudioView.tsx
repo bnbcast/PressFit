@@ -203,12 +203,16 @@ export function PdfEditorStudioView({
       />
 
       {/* Compact Studio Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div>
-          <h1 className="font-display text-xl font-bold tracking-tight text-[#111827] sm:text-2xl">
+          <h1 className="font-display text-lg font-bold tracking-tight text-[#111827] sm:text-2xl">
             Edit PDF &amp; Images
           </h1>
-          <p className="mt-0.5 text-xs text-[#6B7280] sm:text-sm">
+          <p
+            className={`mt-0.5 text-xs text-[#6B7280] sm:text-sm ${
+              hasActiveCanvasDoc ? 'hidden sm:block' : ''
+            }`}
+          >
             Click any text to edit in its matched font, size, color, and style, open multiple files side-by-side in tabs, or insert shapes &amp; images — 100% browser-local.
           </p>
         </div>

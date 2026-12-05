@@ -429,6 +429,7 @@ export function DirectPdfPageEditor({
   const activePageIndex = activeDoc?.activePageIndex ?? 0;
   const zoom = activeDoc?.zoom ?? 100;
   const [viewportWidth, setViewportWidth] = useState<number>(0);
+  const [showMobilePages, setShowMobilePages] = useState(false);
   const history = activeDoc?.history ?? EMPTY_HISTORY;
   const gitRecord = activeDoc?.gitRecord ?? null;
   const selectedId = activeDoc?.selectedId ?? null;
@@ -1924,7 +1925,10 @@ export function DirectPdfPageEditor({
   }, [loadedPdf, isFullscreen]);
 
   const maxPageDisplayWidth = useMemo(
-    () => (viewportWidth > 0 ? Math.min(780, Math.max(220, viewportWidth - 28)) : 780),
+    () =>
+      viewportWidth > 0
+        ? Math.min(780, Math.max(240, viewportWidth - (viewportWidth < 640 ? 12 : 32)))
+        : 780,
     [viewportWidth]
   );
 
@@ -3512,7 +3516,23 @@ export function DirectPdfPageEditor({
           </div>
 
           {/* Right: Autosave Status, Git History, Find, Regions, Zoom, Open, Save */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
+            {loadedPdf.pageCount > 1 && (
+              <button
+                type="button"
+                aria-expanded={showMobilePages}
+                onClick={() => setShowMobilePages((v) => !v)}
+                className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap lg:hidden ${
+                  showMobilePages
+                    ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
+                    : 'border-[#E4E7EC] bg-white text-[#374151]'
+                }`}
+              >
+                <span className="font-mono tabular-nums">
+                  Pages {activePageIndex + 1}/{loadedPdf.pageCount}
+                </span>
+              </button>
+            )}
             {sessionRetention === 'off' ? (
               onEnableAutosave && (
                 <button
@@ -3853,7 +3873,7 @@ export function DirectPdfPageEditor({
             data-testid="pdf-floating-format-bar"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-[#E4E7EC] pt-2 text-xs"
+            className="mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-[#E4E7EC] pt-2 pb-0.5 text-xs md:flex-wrap md:overflow-visible md:pb-0"
           >
             {/* Text Formatting Controls */}
             {(selectedAnnotation.type === 'replace-text' ||
@@ -4324,10 +4344,12 @@ export function DirectPdfPageEditor({
             : ''
         }`}
       >
-        {/* Page Thumbnail Rail (compact horizontal strip on mobile, vertical rail on desktop) */}
+        {/* Page Thumbnail Rail (collapsed by default behind Pages toggle on mobile, always visible on desktop) */}
         {loadedPdf.pageCount > 1 && (
           <aside
-            className={`mac-card p-2.5 lg:sticky lg:overflow-y-auto lg:self-start ${
+            className={`mac-card p-2.5 lg:sticky lg:block lg:overflow-y-auto lg:self-start ${
+              showMobilePages ? 'block' : 'hidden'
+            } ${
               isFullscreen
                 ? 'lg:top-[64px] lg:max-h-[calc(100vh-96px)]'
                 : 'lg:top-[126px] lg:max-h-[calc(100vh-192px)]'
@@ -4393,7 +4415,7 @@ export function DirectPdfPageEditor({
           ref={stageViewportRef}
           data-testid="pdf-editor-viewport"
           style={{ overflowAnchor: 'none', touchAction: 'pan-x pan-y' }}
-          className={`min-w-0 rounded-xl border border-[#E4E7EC] bg-[#EEF1F5] px-4 pt-3 ${
+          className={`min-w-0 rounded-xl border border-[#E4E7EC] bg-[#EEF1F5] px-1.5 pt-2 sm:px-4 sm:pt-3 ${
             isFullscreen ? 'flex-1 min-h-0 overflow-auto pb-8' : 'overflow-x-auto pb-12'
           }`}
         >
@@ -5220,7 +5242,7 @@ export function DirectPdfPageEditor({
       {/* Sticky Bottom Floating macOS Tool Dock on Mobile (< md) */}
       <div
         aria-label="Mobile quick editor tools"
-        className="sticky bottom-3 z-40 mx-auto flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-2xl border border-black/[0.1] bg-white/95 px-2 py-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.14)] md:hidden"
+        className="sticky bottom-2.5 z-40 mx-auto flex w-[calc(100%-4px)] max-w-md items-center justify-between gap-0.5 rounded-2xl border border-black/[0.1] bg-white/95 px-1.5 py-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.14)] md:hidden"
       >
         <button
           type="button"
@@ -5228,16 +5250,15 @@ export function DirectPdfPageEditor({
           aria-label="Undo"
           disabled={isPreviewingHistory || history.past.length === 0}
           onClick={handleUndo}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#374151] active:scale-[0.96] disabled:opacity-30"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#374151] active:scale-[0.96] disabled:opacity-30"
         >
-          <Undo2 className="h-4 w-4" aria-hidden="true" />
+          <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
         {(
           [
             { id: 'select', label: 'Edit', icon: MousePointer2 },
             { id: 'add-text', label: 'Text', icon: Type },
             { id: 'whiteout', label: 'Erase', icon: Eraser },
-            { id: 'highlight', label: 'Mark', icon: Highlighter },
           ] as const
         ).map((t) => {
           const Icon = t.icon;
@@ -5251,7 +5272,7 @@ export function DirectPdfPageEditor({
                 setActiveTool(t.id);
                 setShowShapeMenu(false);
               }}
-              className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-medium transition-all duration-150 active:scale-[0.96] ${
+              className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-2 text-[11px] font-medium transition-all duration-150 active:scale-[0.96] ${
                 active
                   ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]'
                   : 'text-[#374151]'
@@ -5266,15 +5287,15 @@ export function DirectPdfPageEditor({
           type="button"
           aria-label="Insert image"
           onClick={() => insertImageInputRef.current?.click()}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#374151] active:scale-[0.96]"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#374151] active:scale-[0.96]"
         >
-          <ImagePlus className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+          <ImagePlus className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
         </button>
         <button
           type="button"
           disabled={isSaving}
           onClick={() => void handleSaveEditedPdf()}
-          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[#1D4ED8] px-3 text-xs font-semibold text-white active:scale-[0.96] disabled:opacity-50"
+          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-[#1D4ED8] px-2.5 text-[11px] font-semibold text-white active:scale-[0.96] disabled:opacity-50"
         >
           <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{isSaving ? '…' : 'Save'}</span>
