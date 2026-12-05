@@ -154,7 +154,12 @@ export function RemotionShowcaseSection({
   );
 
   const handleCopyShareLink = useCallback(async () => {
-    const url = `${window.location.origin}${selectedFilm.publicVideoUrl}`;
+    const base =
+      typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+        ? import.meta.env.BASE_URL
+        : '/';
+    const rel = selectedFilm.publicVideoUrl.replace(/^\//, '');
+    const url = new URL(`${base}${rel}`, document.baseURI).href;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedShareLink(true);

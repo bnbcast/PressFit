@@ -20,6 +20,13 @@ export function resolveMediaSrc(src: string): string {
   ) {
     return src;
   }
+  if (
+    typeof document !== 'undefined' &&
+    typeof import.meta !== 'undefined' &&
+    import.meta.env?.BASE_URL
+  ) {
+    return new URL(`${import.meta.env.BASE_URL}${src}`, document.baseURI).href;
+  }
   return staticFile(src);
 }
 

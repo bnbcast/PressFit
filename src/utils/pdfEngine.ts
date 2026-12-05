@@ -62,10 +62,15 @@ import {
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-const PDFJS_WASM_URL =
+const RAW_BASE_URL =
   typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
-    ? `${import.meta.env.BASE_URL}pdfjs-wasm/`
-    : '/pdfjs-wasm/';
+    ? import.meta.env.BASE_URL
+    : '/';
+
+const PDFJS_WASM_URL =
+  typeof document !== 'undefined'
+    ? new URL(`${RAW_BASE_URL}pdfjs-wasm/`, document.baseURI).href
+    : `${RAW_BASE_URL}pdfjs-wasm/`;
 
 interface RenderedPage {
   canvas: HTMLCanvasElement;
