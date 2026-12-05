@@ -181,7 +181,7 @@ export function RemotionShowcaseSection({
         <div
           role="group"
           aria-label="Select product showcase film"
-          className="flex items-center gap-1 rounded-lg bg-[#EDEFF3] p-1"
+          className="mac-segmented flex w-full items-center gap-1 rounded-xl p-1 sm:w-auto"
         >
           {FILM_CATALOG.map((film) => {
             const active = film.id === selectedFilmId;
@@ -192,9 +192,9 @@ export function RemotionShowcaseSection({
                 aria-pressed={active}
                 data-testid={`film-switch-${film.id}`}
                 onClick={() => handleSelectFilm(film.id)}
-                className={`min-h-[38px] rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                className={`min-h-[36px] flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-[0.98] whitespace-nowrap shrink-0 sm:flex-initial sm:px-3.5 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
                   active
-                    ? 'bg-white text-[#111827] shadow-xs'
+                    ? 'mac-segmented-pill-active'
                     : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >
@@ -206,7 +206,7 @@ export function RemotionShowcaseSection({
       </div>
 
       {/* Main Player Card */}
-      <div className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
+      <div className="mac-card overflow-hidden">
         {/* Top Control Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] bg-[#F9FAFB] px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-3 text-xs">

@@ -1037,7 +1037,7 @@ export default function App() {
       />
 
       <main
-        className={`mx-auto w-full flex-1 px-4 py-6 sm:px-6 lg:px-8 ${
+        className={`mx-auto w-full flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 ${
           isAppFullscreen ? 'max-w-none' : 'max-w-[1440px]'
         }`}
       >
@@ -1199,7 +1199,7 @@ export default function App() {
           <div className="min-w-0 space-y-4">
             {/* Compact file selector strip + Single/Bulk Add + Cross-Tool shortcuts when files are loaded */}
             {queue.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E7EC] bg-white p-1.5">
+              <div className="mac-card flex flex-wrap items-center justify-between gap-2 p-2">
                 <div
                   role="tablist"
                   aria-label="Loaded PDF files"
@@ -1371,9 +1371,9 @@ export default function App() {
         )}
       </main>
 
-      <footer className="sticky bottom-0 z-30 border-t border-[#E4E7EC] bg-white/95 backdrop-blur-sm">
+      <footer className="mac-glass sticky bottom-0 z-30 border-t border-black/[0.08]">
         <div
-          className={`mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs text-[#6B7280] sm:px-6 lg:px-8 ${
+          className={`mx-auto flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-[#6B7280] sm:gap-3 sm:px-6 sm:py-2.5 lg:px-8 ${
             isAppFullscreen ? 'max-w-none' : 'max-w-[1440px]'
           }`}
         >

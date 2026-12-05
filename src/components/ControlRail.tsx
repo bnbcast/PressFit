@@ -80,9 +80,9 @@ export function ControlRail({
   return (
     <aside
       aria-label="Compression controls"
-      className="flex flex-col gap-6 rounded-xl border border-[#E4E7EC] bg-white p-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:self-start"
+      className="mac-card flex flex-col gap-5 p-4 sm:gap-6 sm:p-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto lg:self-start"
     >
-      <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-4">
+      <div className="flex items-center justify-between border-b border-black/[0.07] pb-3.5 sm:pb-4">
         <div className="flex items-center gap-2">
           <SlidersHorizontal className="h-4 w-4 text-[#4B5563]" aria-hidden="true" />
           <h2 className="font-display text-base font-semibold text-[#111827]">
@@ -114,7 +114,7 @@ export function ControlRail({
         <div
           role="group"
           aria-label="Quick target sizes"
-          className="grid grid-cols-5 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+          className="mac-segmented grid grid-cols-5 gap-1 rounded-xl p-1"
         >
           {QUICK_SIZE_TARGETS.map((preset) => {
             const selected =
@@ -126,9 +126,9 @@ export function ControlRail({
                 type="button"
                 onClick={() => handleQuickTarget(preset.value, preset.unit)}
                 aria-pressed={selected}
-                className={`min-h-[34px] rounded-md px-1 py-1.5 font-mono text-[11px] font-medium transition-colors duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1D4ED8] ${
+                className={`min-h-[34px] rounded-lg px-1 py-1.5 font-mono text-[11px] font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1D4ED8] ${
                   selected
-                    ? 'bg-white text-[#111827] shadow-xs'
+                    ? 'mac-segmented-pill-active font-semibold'
                     : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >
@@ -211,7 +211,7 @@ export function ControlRail({
         <div
           role="group"
           aria-label="Scan color profile"
-          className="grid grid-cols-4 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+          className="mac-segmented grid grid-cols-4 gap-1 rounded-xl p-1"
         >
           {COLOR_MODES.map((mode) => {
             const active = settings.colorMode === mode.id;
@@ -221,9 +221,9 @@ export function ControlRail({
                 type="button"
                 onClick={() => onChangeSettings({ ...settings, colorMode: mode.id })}
                 aria-pressed={active}
-                className={`min-h-[38px] rounded-md px-1.5 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1D4ED8] ${
+                className={`min-h-[36px] rounded-lg px-1.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1D4ED8] ${
                   active
-                    ? 'bg-white text-[#111827] shadow-xs'
+                    ? 'mac-segmented-pill-active font-semibold'
                     : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >
@@ -243,7 +243,7 @@ export function ControlRail({
         <div
           role="group"
           aria-label="Compression priority"
-          className="grid grid-cols-3 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+          className="mac-segmented grid grid-cols-3 gap-1 rounded-xl p-1"
         >
           {PRIORITY_MODES.map((prio) => {
             const active = settings.priority === prio.id;
@@ -253,9 +253,9 @@ export function ControlRail({
                 type="button"
                 onClick={() => onChangeSettings({ ...settings, priority: prio.id })}
                 aria-pressed={active}
-                className={`min-h-[38px] rounded-md px-2 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1D4ED8] ${
+                className={`min-h-[36px] rounded-lg px-2 py-1.5 text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1D4ED8] ${
                   active
-                    ? 'bg-white text-[#111827] shadow-xs'
+                    ? 'mac-segmented-pill-active font-semibold'
                     : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >

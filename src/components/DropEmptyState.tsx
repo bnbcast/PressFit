@@ -74,7 +74,7 @@ export function DropEmptyState({
   return (
     <section
       aria-label="Upload scanned PDF"
-      className="flex flex-col gap-7 rounded-xl border border-[#E4E7EC] bg-white p-6 sm:p-10"
+      className="mac-card flex flex-col gap-6 p-5 sm:gap-7 sm:p-8 lg:p-10"
     >
       {/* Headline & concise value statement */}
       <div className="max-w-2xl space-y-2.5">
@@ -93,10 +93,10 @@ export function DropEmptyState({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-11 text-center transition-colors duration-150 ${
+        className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-9 text-center transition-all duration-150 sm:px-6 sm:py-11 ${
           isDragOver
-            ? 'border-[#1D4ED8] bg-blue-50/50'
-            : 'border-[#CBD5E1] bg-[#F9FAFB] hover:border-[#94A3B8]'
+            ? 'border-[#1D4ED8] bg-blue-50/60'
+            : 'border-[#CBD5E1]/90 bg-[#F9FAFB] hover:border-[#94A3B8]'
         }`}
       >
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-[#E4E7EC] bg-white text-[#1D4ED8]">

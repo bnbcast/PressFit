@@ -313,12 +313,12 @@ export function ProductView({
   };
 
   return (
-    <div className="space-y-16 pb-10">
+    <div className="space-y-12 pb-8 sm:space-y-16 sm:pb-10">
       {/* 1. Hero Section — Asymmetric 2-Column Split + Full-Width Proof Strip */}
-      <section aria-label="Product overview" className="space-y-6">
-        <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-[1.15fr_0.85fr]">
+      <section aria-label="Product overview" className="space-y-5 sm:space-y-6">
+        <div className="grid grid-cols-1 items-stretch gap-5 sm:gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-8">
           {/* Left Focal Narrative */}
-          <div className="flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-7 sm:p-10">
+          <div className="mac-card flex flex-col justify-between p-5 sm:p-8 lg:p-10">
             <div className="space-y-5">
               <div className="flex items-center gap-2.5">
                 <BrandMark className="h-7 w-7 shrink-0" />
@@ -346,11 +346,11 @@ export function ProductView({
               </p>
             </div>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3 pt-2">
+            <div className="mt-6 flex flex-wrap items-center gap-2.5 pt-2 sm:mt-8 sm:gap-3">
               <button
                 type="button"
                 onClick={onOpenWorkspace}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#1E40AF] active:bg-[#1E3A8A] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28),inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] active:bg-[#1E3A8A] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
                 <span>Open Compressor</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -361,7 +361,7 @@ export function ProductView({
                 onClick={onOpenEditor}
                 onMouseEnter={() => preloadSection('editor')}
                 onFocus={() => preloadSection('editor')}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D0D5DD] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] transition-colors duration-150 hover:bg-[#F3F4F6] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-black/[0.09] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:bg-[#F5F5F7] active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
                 <FilePenLine className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
                 <span>Open PDF Editor</span>
@@ -374,7 +374,7 @@ export function ProductView({
                     .getElementById('showcase-films')
                     ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D0D5DD] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] transition-colors duration-150 hover:bg-[#F3F4F6] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-black/[0.09] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-150 hover:bg-[#F5F5F7] active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
                 <Film className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
                 <span>Watch 30s Demo</span>
@@ -383,7 +383,7 @@ export function ProductView({
           </div>
 
           {/* Right Architectural Proof Card — Before / After Schematic */}
-          <div className="flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-6 sm:p-7">
+          <div className="mac-card flex flex-col justify-between p-5 sm:p-7">
             <div className="flex items-center justify-between border-b border-[#ECEEF2] pb-3.5 text-xs">
               <span className="font-semibold text-[#111827]">
                 14-Page Scanned Spec · Target ≤ 200 KB
