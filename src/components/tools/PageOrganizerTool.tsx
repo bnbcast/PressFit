@@ -277,7 +277,7 @@ export function PageOrganizerTool({
                 type="button"
                 disabled={keptCards.length === 0 || Boolean(progress)}
                 onClick={() => void handleBuild()}
-                className="inline-flex h-8 items-center rounded-md bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap"
+                className="inline-flex h-9 w-full items-center justify-center rounded-xl bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap sm:h-8 sm:w-auto"
               >
                 Build Organized PDF ({keptCards.length}p)
               </button>
@@ -298,7 +298,7 @@ export function PageOrganizerTool({
           )}
 
           {/* Visual page thumbnail grid */}
-          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
             {cards.map((card, idx) => (
               <div
                 key={card.instanceId}

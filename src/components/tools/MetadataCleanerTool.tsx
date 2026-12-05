@@ -263,7 +263,7 @@ export function MetadataCleanerTool({
                 type="button"
                 disabled={Boolean(progress)}
                 onClick={() => void handleAction('strip')}
-                className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap sm:w-auto"
               >
                 Strip All Metadata (Privacy Clean)
               </button>
@@ -272,7 +272,7 @@ export function MetadataCleanerTool({
                 type="button"
                 disabled={Boolean(progress)}
                 onClick={() => void handleAction('update')}
-                className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-medium text-[#111827] transition-colors hover:bg-[#F3F4F6] disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-black/[0.09] bg-white px-4 py-2 text-xs font-medium text-[#111827] transition-all duration-150 hover:bg-[#F3F4F6] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap sm:w-auto"
               >
                 Save Edited Fields
               </button>

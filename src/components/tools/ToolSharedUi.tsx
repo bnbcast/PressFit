@@ -116,7 +116,7 @@ export function ToolDropZone({
                 type="button"
                 disabled={disabled}
                 onClick={() => bulkInputRef.current?.click()}
-                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
                 <Files className="h-4 w-4" aria-hidden="true" />
                 <span>{buttonLabel}</span>
@@ -125,7 +125,7 @@ export function ToolDropZone({
                 type="button"
                 disabled={disabled}
                 onClick={() => singleInputRef.current?.click()}
-                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-white px-4 py-2 text-sm font-medium text-[#111827] transition-colors hover:bg-[#F3F4F6] disabled:opacity-50 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-4 py-2 text-sm font-medium text-[#111827] transition-all duration-150 hover:bg-[#F3F4F6] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
                 <FileUp className="h-4 w-4 text-[#4B5563]" aria-hidden="true" />
                 <span>{singleButtonLabel ?? 'Single File'}</span>
@@ -136,7 +136,7 @@ export function ToolDropZone({
               type="button"
               disabled={disabled}
               onClick={() => bulkInputRef.current?.click()}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:opacity-50 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
             >
               <FileUp className="h-4 w-4" aria-hidden="true" />
               <span>{buttonLabel}</span>

@@ -140,13 +140,13 @@ export function PdfToImagesTool({ sessionQueue }: PdfToImagesToolProps) {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 rounded-xl border border-[#E4E7EC] bg-white p-5 sm:grid-cols-3">
+          <div className="mac-card grid grid-cols-1 gap-4 p-4 sm:grid-cols-3 sm:p-5">
             <div className="space-y-1.5">
               <span className="block text-xs font-semibold text-[#111827]">Image format</span>
               <div
                 role="group"
                 aria-label="Output image format"
-                className="grid grid-cols-2 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+                className="mac-segmented grid grid-cols-2 gap-1 rounded-xl p-1"
               >
                 {(['png', 'jpg'] as const).map((fmt) => (
                   <button
@@ -157,9 +157,9 @@ export function PdfToImagesTool({ sessionQueue }: PdfToImagesToolProps) {
                       setFormat(fmt);
                       setExported([]);
                     }}
-                    className={`min-h-[36px] rounded-md font-mono text-xs font-medium uppercase transition-colors ${
+                    className={`min-h-[36px] rounded-lg font-mono text-xs font-medium uppercase transition-all duration-150 active:scale-[0.98] ${
                       format === fmt
-                        ? 'bg-white text-[#111827] shadow-xs'
+                        ? 'mac-segmented-pill-active font-semibold'
                         : 'text-[#4B5563] hover:text-[#111827]'
                     }`}
                   >
@@ -176,7 +176,7 @@ export function PdfToImagesTool({ sessionQueue }: PdfToImagesToolProps) {
               <div
                 role="group"
                 aria-label="Export DPI"
-                className="grid grid-cols-4 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+                className="mac-segmented grid grid-cols-2 gap-1 rounded-xl p-1 sm:grid-cols-4"
               >
                 {DPI_OPTIONS.map((opt) => (
                   <button
@@ -187,9 +187,9 @@ export function PdfToImagesTool({ sessionQueue }: PdfToImagesToolProps) {
                       setDpi(opt);
                       setExported([]);
                     }}
-                    className={`min-h-[36px] rounded-md font-mono text-xs font-medium tabular-nums transition-colors ${
+                    className={`min-h-[36px] rounded-lg font-mono text-xs font-medium tabular-nums transition-all duration-150 active:scale-[0.98] ${
                       dpi === opt
-                        ? 'bg-white text-[#111827] shadow-xs'
+                        ? 'mac-segmented-pill-active font-semibold'
                         : 'text-[#4B5563] hover:text-[#111827]'
                     }`}
                   >
@@ -228,7 +228,7 @@ export function PdfToImagesTool({ sessionQueue }: PdfToImagesToolProps) {
               type="button"
               disabled={!parsedRange.valid || Boolean(progress)}
               onClick={() => void handleExport()}
-              className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-[#1D4ED8] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap"
+              className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl bg-[#1D4ED8] px-5 py-2 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap sm:w-auto"
             >
               Export {parsedRange.valid ? parsedRange.indices.length : 0}{' '}
               {parsedRange.indices.length === 1 ? 'Page' : 'Pages'} as {format.toUpperCase()}

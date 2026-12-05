@@ -200,7 +200,7 @@ export function WatermarkNumbersTool({
       {source && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_0.95fr]">
           {/* Controls Column */}
-          <div className="space-y-5 rounded-xl border border-[#E4E7EC] bg-white p-5">
+          <div className="mac-card space-y-5 p-4 sm:p-5">
             {/* Watermark Controls */}
             <div className="space-y-3">
               <label className="flex items-center justify-between text-sm font-semibold text-[#111827]">
@@ -232,7 +232,7 @@ export function WatermarkNumbersTool({
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <div className="flex items-center justify-between text-xs text-[#374151]">
                         <label htmlFor="wm-opacity">Opacity</label>
@@ -273,10 +273,10 @@ export function WatermarkNumbersTool({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1">
                       <span className="block text-xs font-medium text-[#374151]">Angle</span>
-                      <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F1F3F6] p-1">
+                      <div className="mac-segmented grid grid-cols-2 gap-1 rounded-xl p-1">
                         {[
                           { val: -45, label: 'Diagonal' },
                           { val: 0, label: 'Horizontal' },
@@ -373,10 +373,10 @@ export function WatermarkNumbersTool({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1">
                       <span className="block text-xs font-medium text-[#374151]">Format</span>
-                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F1F3F6] p-1">
+                      <div className="mac-segmented grid grid-cols-3 gap-1 rounded-xl p-1">
                         {(
                           [
                             { id: 'page-x-of-n', label: 'Page 1/N' },
@@ -436,7 +436,7 @@ export function WatermarkNumbersTool({
           </div>
 
           {/* Live First-Page Preview */}
-          <div className="flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-[#F9FAFB] p-5">
+          <div className="mac-card flex flex-col justify-between bg-[#F9FAFB] p-4 sm:p-5">
             <div className="mb-3 flex items-center justify-between text-xs text-[#4B5563]">
               <span className="font-semibold text-[#111827]">Live Page 1 Preview</span>
               <span className="font-mono tabular-nums">

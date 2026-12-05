@@ -210,11 +210,11 @@ export function SplitPdfTool({
           </div>
 
           {/* Mode selector & parameters */}
-          <div className="space-y-4 rounded-xl border border-[#E4E7EC] bg-white p-5">
+          <div className="mac-card space-y-4 p-4 sm:p-5">
             <div
               role="group"
               aria-label="Split mode"
-              className="grid grid-cols-3 gap-1 rounded-lg bg-[#F1F3F6] p-1"
+              className="mac-segmented grid grid-cols-1 gap-1 rounded-xl p-1 sm:grid-cols-3"
             >
               {(
                 [
@@ -231,9 +231,9 @@ export function SplitPdfTool({
                     setMode(opt.id);
                     setOutputs([]);
                   }}
-                  className={`min-h-[38px] rounded-md px-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                  className={`min-h-[36px] rounded-lg px-2 text-xs font-medium transition-all duration-150 active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
                     mode === opt.id
-                      ? 'bg-white text-[#111827] shadow-xs'
+                      ? 'mac-segmented-pill-active font-semibold'
                       : 'text-[#4B5563] hover:text-[#111827]'
                   }`}
                 >
@@ -338,7 +338,7 @@ export function SplitPdfTool({
                 type="button"
                 disabled={!previewPlan.valid || Boolean(progress)}
                 onClick={() => void handleSplit()}
-                className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-[#1D4ED8] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+                className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl bg-[#1D4ED8] px-5 py-2 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B] whitespace-nowrap sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
               >
                 {previewPlan.chunks.length === 1
                   ? 'Extract PDF'
