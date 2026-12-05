@@ -1284,6 +1284,34 @@ export default function App() {
               </div>
             )}
 
+            {activeItem && (
+              <div className="mac-card flex flex-wrap items-center justify-between gap-2 p-2.5 lg:hidden">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium text-[#4B5563]">Target:</span>
+                  <span className="rounded-lg bg-[#EFF6FF] px-2 py-1 font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
+                    ≤ {targetLabel}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCompressActive()}
+                  disabled={!canCompressActive}
+                  className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl bg-[#1D4ED8] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(29,78,216,0.28)] transition-all duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#94A3B8] whitespace-nowrap"
+                >
+                  {activeItem.status === 'compressing' ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      <span>Compressing…</span>
+                    </>
+                  ) : (
+                    <span>
+                      {activeItem.result ? 'Re-compress' : `Compress ≤ ${targetLabel}`}
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
+
             {activeItem ? (
               <Suspense fallback={<SectionLoadingFallback label="Loading comparison inspector…" />}>
                 <CompareInspector
@@ -1371,7 +1399,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="mac-glass sticky bottom-0 z-30 border-t border-black/[0.08]">
+      <footer className="mac-glass sticky bottom-0 z-30 hidden border-t border-black/[0.08] md:block">
         <div
           className={`mx-auto flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-[#6B7280] sm:gap-3 sm:px-6 sm:py-2.5 lg:px-8 ${
             isAppFullscreen ? 'max-w-none' : 'max-w-[1440px]'

@@ -3364,9 +3364,9 @@ export function DirectPdfPageEditor({
               : 'mac-card px-3 py-2'
           }
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Left: Undo/Redo + Core Manipulation Tools */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
+          {/* Row 1 (Mobile) / Left (Desktop): Undo/Redo + Core Manipulation Tools */}
+          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
             <div className="inline-flex items-center gap-0.5">
               <button
                 type="button"
@@ -3403,7 +3403,7 @@ export function DirectPdfPageEditor({
 
             <div className="h-5 w-px bg-[#E4E7EC]" aria-hidden="true" />
 
-            <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-[#F3F4F6] p-0.5">
+            <div className="flex shrink-0 flex-nowrap items-center gap-0.5 rounded-lg bg-[#F3F4F6] p-0.5 md:flex-wrap">
               {(
                 [
                   { id: 'select', label: 'Edit', title: 'Edit / Select tool (V) — Click text or images to edit, move, or delete', icon: MousePointer2 },

@@ -923,8 +923,39 @@ export function ProductView({
           </p>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white">
-          <div className="overflow-x-auto">
+        <div className="mac-card overflow-hidden">
+          {/* Mobile stacked cards (< md) */}
+          <div className="divide-y divide-[#ECEEF2] md:hidden">
+            {BENCHMARKS.map((row) => (
+              <div key={row.profile} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-semibold text-[#111827]">{row.profile}</div>
+                    <div className="text-xs text-[#6B7280]">{row.pages} · {row.codec}</div>
+                  </div>
+                  <span className="shrink-0 rounded-lg bg-[#F0FDF4] px-2 py-0.5 font-mono text-xs font-semibold text-[#16A34A] tabular-nums">
+                    {row.outputSize}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                  <span className="font-mono text-[#6B7280] tabular-nums">
+                    {row.inputSize} → {row.target}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectBenchmarkPreset(row.presetId)}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 text-xs font-medium text-[#111827] transition-all duration-150 hover:border-[#1D4ED8] hover:text-[#1D4ED8] active:scale-[0.98] whitespace-nowrap"
+                  >
+                    <span>Use target</span>
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop table (md+) */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-[#E4E7EC] bg-[#F9FAFB] text-[#6B7280]">
