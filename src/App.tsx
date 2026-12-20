@@ -23,6 +23,7 @@ import {
   loadBatchQueueModule,
   loadCompareInspectorModule,
   loadGuideViewModule,
+  loadImageCompressorModule,
   loadPdfEditorModule,
   loadPdfEngineModule,
   loadPdfToolsModule,
@@ -47,6 +48,9 @@ import {
   type SessionMeta,
 } from './utils/sessionStorage';
 
+const ImageCompressorView = lazy(() =>
+  loadImageCompressorModule().then((m) => ({ default: m.ImageCompressorView }))
+);
 const PdfEditorStudioView = lazy(() =>
   loadPdfEditorModule().then((m) => ({ default: m.PdfEditorStudioView }))
 );
@@ -276,6 +280,7 @@ export default function App() {
             const validSections: ActiveNavSection[] = [
               'product',
               'workspace',
+              'images',
               'editor',
               'tools',
               'queue',
@@ -1126,6 +1131,18 @@ export default function App() {
           </div>
         )}
 
+        {/* Mount Image Compressor on first visit, then keep mounted across tab switches */}
+        {mountedSections.has('images') && (
+          <div
+            className={activeSection === 'images' ? '' : 'hidden'}
+            aria-hidden={activeSection !== 'images'}
+          >
+            <Suspense fallback={<SectionLoadingFallback label="Loading Image Compressor…" />}>
+              <ImageCompressorView />
+            </Suspense>
+          </div>
+        )}
+
         {/* Mount PDF Editor on first use, then keep mounted across tab switches so open documents & edits stay intact */}
         {mountedSections.has('editor') && (
           <div
@@ -1530,6 +1547,19 @@ export default function App() {
               }
             >
               Compress
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('images')}
+              onMouseEnter={() => preloadSection('images')}
+              onFocus={() => preloadSection('images')}
+              className={
+                activeSection === 'images'
+                  ? 'font-semibold text-[#1D4ED8]'
+                  : 'hover:text-[#111827]'
+              }
+            >
+              Images
             </button>
             <button
               type="button"

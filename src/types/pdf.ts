@@ -23,6 +23,7 @@ export type InspectorMode = 'split' | 'side-by-side' | 'output';
 export type ActiveNavSection =
   | 'product'
   | 'workspace'
+  | 'images'
   | 'editor'
   | 'tools'
   | 'queue'

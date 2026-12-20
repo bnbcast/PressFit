@@ -14,8 +14,9 @@ interface TopBarProps {
 }
 
 const NAV_ITEMS: Array<{ id: ActiveNavSection; label: string; mobileLabel: string }> = [
-  { id: 'product', label: 'Product', mobileLabel: 'Product' },
-  { id: 'workspace', label: 'Compress', mobileLabel: 'Compress' },
+  { id: 'product', label: 'Product', mobileLabel: 'Home' },
+  { id: 'workspace', label: 'Compress', mobileLabel: 'PDF' },
+  { id: 'images', label: 'Images', mobileLabel: 'Images' },
   { id: 'editor', label: 'PDF Editor', mobileLabel: 'Editor' },
   { id: 'tools', label: 'PDF Tools', mobileLabel: 'Tools' },
   { id: 'queue', label: 'Files', mobileLabel: 'Files' },
@@ -104,7 +105,7 @@ export function TopBar({
         {/* Zone 2: macOS Segmented Control Navigation (fits 100% from 320px through 1440px+ with zero clipping) */}
         <nav
           aria-label="Primary navigation"
-          className="mac-segmented grid w-full grid-cols-5 items-center gap-0.5 rounded-xl p-0.5 sm:gap-1 sm:p-1 md:order-2 md:flex md:w-auto"
+          className="mac-segmented grid w-full grid-cols-6 items-center gap-0.5 rounded-xl p-0.5 sm:gap-1 sm:p-1 md:order-2 md:flex md:w-auto"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeSection === item.id;

@@ -6,6 +6,10 @@ export function loadRemotionShowcaseModule() {
   return import('../components/RemotionShowcaseSection');
 }
 
+export function loadImageCompressorModule() {
+  return import('../components/ImageCompressorView');
+}
+
 export function loadPdfEditorModule() {
   return import('../components/PdfEditorStudioView');
 }
@@ -46,6 +50,9 @@ export function preloadSection(section: ActiveNavSection): void {
     case 'workspace':
       void loadPdfEngineModule();
       void loadCompareInspectorModule();
+      break;
+    case 'images':
+      void loadImageCompressorModule();
       break;
     case 'queue':
       void loadBatchQueueModule();
